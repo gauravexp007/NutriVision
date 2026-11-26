@@ -43,7 +43,7 @@ export default function FoodSearchDialog({ open, onClose, onSelect, title = 'Add
         ))}
       </div>
 
-      <div className="mt-3 max-h-[46vh] overflow-y-auto scroll-thin">
+      <div data-lenis-prevent className="mt-3 max-h-[46vh] overflow-y-auto scroll-thin">
         {filtered.length === 0 ? (
           <p className="py-10 text-center text-[13px] text-muted">
             No foods match “{query}”. Try a simpler name or add the portion manually later.

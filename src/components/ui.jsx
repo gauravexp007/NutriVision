@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { useLenis } from 'lenis/react'
 import { Info, X } from 'lucide-react'
 import { cx } from '../lib/utils.js'
 
@@ -188,6 +189,8 @@ export function Skeleton({ className }) {
 }
 
 export function Modal({ open, onClose, title, description, children, footer, maxWidth = 'max-w-lg' }) {
+  const lenis = useLenis()
+
   useEffect(() => {
     if (!open) return undefined
     const onKey = (e) => {
@@ -195,11 +198,15 @@ export function Modal({ open, onClose, title, description, children, footer, max
     }
     document.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
+    // Smooth scrolling is paused while the dialog is open so the wheel stays
+    // inside the dialog instead of scrolling the page behind it.
+    lenis?.stop()
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = ''
+      lenis?.start()
     }
-  }, [open, onClose])
+  }, [open, onClose, lenis])
 
   if (!open) return null
   // Portalled to <body> so the dialog is positioned against the viewport.
@@ -235,7 +242,9 @@ export function Modal({ open, onClose, title, description, children, footer, max
             <X size={18} />
           </button>
         </div>
-        <div className="max-h-[70vh] overflow-y-auto scroll-thin px-5 py-4">{children}</div>
+        <div data-lenis-prevent className="max-h-[70vh] overflow-y-auto scroll-thin px-5 py-4">
+          {children}
+        </div>
         {footer ? <div className="border-t border-line px-5 py-4">{footer}</div> : null}
       </div>
     </div>,

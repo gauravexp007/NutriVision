@@ -8,7 +8,7 @@ export default {
         sand: '#F2EEE3',
         line: '#E6E1D4',
         ink: '#1E2421',
-        muted: '#6C7671',
+        muted: '#626C67',
         forest: '#14532D',
         moss: '#3D7A58',
         lime: '#BEEB7A',

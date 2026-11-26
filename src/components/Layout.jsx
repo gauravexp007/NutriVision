@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useLenis } from 'lenis/react'
 import {
   BarChart3,
   CalendarDays,
@@ -44,7 +45,14 @@ export default function Layout({ children }) {
   const { profile } = useApp()
   const { user, signOutUser } = useAuth()
   const location = useLocation()
+  const lenis = useLenis()
   const [confirmSignOut, setConfirmSignOut] = useState(false)
+
+  // Each route starts at the top, jumping rather than animating so the new
+  // page doesn't slide in from halfway down.
+  useEffect(() => {
+    lenis?.scrollTo(0, { immediate: true })
+  }, [location.pathname, lenis])
   const displayName =
     profile.name ||
     user?.displayName ||
