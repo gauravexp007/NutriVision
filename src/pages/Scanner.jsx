@@ -1,0 +1,736 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  Camera,
+  CameraOff,
+  CircleDot,
+  ImagePlus,
+  Loader2,
+  Plus,
+  RefreshCw,
+  ScanLine,
+  ShieldAlert,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react'
+import DetectionOverlay from '../components/DetectionOverlay.jsx'
+import FoodSearchDialog from '../components/FoodSearchDialog.jsx'
+import { Badge, Button, Card, Disclaimer, InfoHint, SectionHeading, Skeleton } from '../components/ui.jsx'
+import { FOOD_BY_ID, FOODS } from '../data/foods.js'
+import { detectFood, estimatePortion, loadDetector } from '../lib/detection.js'
+import { MAX_FILE_MB, compressImage, fileToImage, validateImageFile } from '../lib/image.js'
+import { round, uid } from '../lib/utils.js'
+import { useApp } from '../store/AppContext.jsx'
+
+const SUPPORTED_CLASSES = ['apple', 'banana', 'orange', 'broccoli', 'carrot', 'sandwich', 'pizza', 'donut', 'cake', 'hot dog']
+
+function cameraErrorMessage(err) {
+  const name = err?.name || ''
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return 'Camera permission was blocked. Allow camera access for this site in your browser (lock icon in the address bar), then try again. If NutriVision is embedded in a frame, open it in its own tab.'
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+    return 'No camera was found on this device. You can upload a photo instead.'
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'The camera is already in use by another app. Close the other app and try again.'
+  }
+  return `The camera could not be started${err?.message ? `: ${err.message}` : '.'} You can always upload a photo instead.`
+}
+
+export default function Scanner() {
+  const navigate = useNavigate()
+  const { setPendingScan } = useApp()
+
+  const videoRef = useRef(null)
+  const streamRef = useRef(null)
+  const frameRef = useRef(null)
+  const fileInputRef = useRef(null)
+
+  const [mode, setMode] = useState('camera')
+  const [cameraStatus, setCameraStatus] = useState('idle') // idle | starting | live | blocked
+  const [cameraError, setCameraError] = useState('')
+  const [captured, setCaptured] = useState(null)
+  const [detections, setDetections] = useState([])
+  const [detectError, setDetectError] = useState('')
+  const [detecting, setDetecting] = useState(false)
+  const [modelState, setModelState] = useState('loading')
+  const [modelError, setModelError] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const [manualOpen, setManualOpen] = useState(false)
+  const [manualItems, setManualItems] = useState([])
+
+  const releaseStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+    }
+    if (videoRef.current) videoRef.current.srcObject = null
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    loadDetector()
+      .then(() => {
+        if (!cancelled) setModelState('ready')
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setModelState('error')
+          setModelError(err?.message || 'The detection model could not be loaded.')
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => () => releaseStream(), [releaseStream])
+
+  const startCamera = async () => {
+    setCameraError('')
+    if (mode !== 'camera') {
+      setMode('camera')
+      return
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraStatus('blocked')
+      setCameraError(
+        'This browser does not expose a camera API. Make sure the page is served over https or localhost, or upload a photo instead.',
+      )
+      return
+    }
+    setCameraStatus('starting')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 960 },
+        },
+        audio: false,
+      })
+      streamRef.current = stream
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+        await videoRef.current.play()
+      }
+      setCameraStatus('live')
+    } catch (err) {
+      releaseStream()
+      setCameraStatus('blocked')
+      setCameraError(cameraErrorMessage(err))
+    }
+  }
+
+  const stopCamera = () => {
+    releaseStream()
+    setCameraStatus('idle')
+  }
+
+  const resetCapture = () => {
+    setCaptured(null)
+    setDetections([])
+    setDetectError('')
+    setManualItems([])
+    frameRef.current = null
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const captureMeal = async () => {
+    const video = videoRef.current
+    if (!video || !video.videoWidth) {
+      setCameraError('The camera is not ready yet. Wait for the preview, then try again.')
+      return
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
+    frameRef.current = canvas
+    const { dataUrl } = await compressImage(canvas, 1000, 0.72)
+    setCaptured({ url: dataUrl, width: canvas.width, height: canvas.height })
+    setDetections([])
+    setDetectError('')
+    releaseStream()
+    setCameraStatus('idle')
+  }
+
+  const handleFile = async (file) => {
+    setUploadError('')
+    const invalid = validateImageFile(file)
+    if (invalid) {
+      setUploadError(invalid)
+      return
+    }
+    try {
+      const { img, url } = await fileToImage(file)
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      canvas.getContext('2d').drawImage(img, 0, 0)
+      frameRef.current = canvas
+      const { dataUrl } = await compressImage(canvas, 1000, 0.72)
+      URL.revokeObjectURL(url)
+      setCaptured({ url: dataUrl, width: canvas.width, height: canvas.height })
+      setDetections([])
+      setDetectError('')
+      setMode('upload')
+      releaseStream()
+      setCameraStatus('idle')
+    } catch (err) {
+      setUploadError(err.message || 'That image could not be read.')
+    }
+  }
+
+  const analyze = async () => {
+    if (!frameRef.current || !captured) {
+      setDetectError('Capture or upload an image first.')
+      return
+    }
+    setDetecting(true)
+    setDetectError('')
+    setDetections([])
+    try {
+      const { detections: found, width, height } = await detectFood(frameRef.current)
+      setDetections(found)
+    } catch (err) {
+      setDetectError(
+        err?.message?.includes('fetch') || err?.message?.includes('Failed')
+          ? 'The detection model could not be downloaded. Check your internet connection and try again.'
+          : `Detection failed: ${err.message || 'unknown error'}`,
+      )
+    } finally {
+      setDetecting(false)
+    }
+  }
+
+  const reviewResults = (extraItems = []) => {
+    const seen = new Set()
+    const items = []
+    const unmatched = []
+
+    for (const det of detections) {
+      const food = det.foodId ? FOOD_BY_ID[det.foodId] : null
+      if (food) {
+        if (seen.has(food.id)) continue
+        seen.add(food.id)
+        const estimate = estimatePortion({
+          bbox: det.bbox,
+          imageWidth: captured.width,
+          imageHeight: captured.height,
+          food,
+        })
+        items.push({
+          id: uid(),
+          foodId: food.id,
+          name: food.name,
+          category: food.category,
+          emoji: food.emoji,
+          grams: estimate.grams,
+          per100: food.per100,
+          confidence: det.confidence,
+          source: 'detected',
+          bbox: det.bbox,
+          estimate,
+        })
+      } else {
+        unmatched.push(det)
+      }
+    }
+
+    for (const item of extraItems) items.push(item)
+
+    setPendingScan({
+      imageDataUrl: captured.url,
+      width: captured.width,
+      height: captured.height,
+      detections,
+      items,
+      unmatched,
+      source: mode === 'camera' ? 'camera' : 'upload',
+      model: 'COCO-SSD (MobileNet V2)',
+    })
+    navigate('/results')
+  }
+
+  const addManualToDraft = (food) => {
+    setManualItems((prev) => {
+      if (prev.some((i) => i.foodId === food.id)) return prev
+      return [
+        ...prev,
+        {
+          id: uid(),
+          foodId: food.id,
+          name: food.name,
+          category: food.category,
+          emoji: food.emoji,
+          grams: food.serving,
+          per100: food.per100,
+          confidence: null,
+          source: 'manual',
+        },
+      ]
+    })
+    setManualOpen(false)
+  }
+
+  const supportedCount = detections.filter((d) => d.supported).length
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="label">Food scanner</p>
+          <h1 className="mt-1 text-[26px] font-extrabold leading-tight text-ink sm:text-[30px]">
+            Scan a meal
+          </h1>
+          <p className="mt-1 max-w-xl text-[13.5px] text-muted">
+            Use your camera or upload a photo. Detection runs in your browser — nothing is uploaded to a
+            server, and no results are invented.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <ModelBadge state={modelState} />
+          <Badge tone="outline">
+            <Sparkles size={11} /> CC0 COCO-SSD weights
+          </Badge>
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[1.55fr_1fr]">
+        <Card className="p-4 sm:p-5">
+          {/* Source switch */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="inline-flex rounded-xl bg-sand p-1">
+              <button
+                onClick={() => {
+                  setMode('camera')
+                  resetCapture()
+                }}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition ${
+                  mode === 'camera' ? 'bg-white text-forest shadow-sm' : 'text-muted hover:text-ink'
+                }`}
+              >
+                <Camera size={14} /> Camera
+              </button>
+              <button
+                onClick={() => {
+                  setMode('upload')
+                  resetCapture()
+                  releaseStream()
+                  setCameraStatus('idle')
+                }}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition ${
+                  mode === 'upload' ? 'bg-white text-forest shadow-sm' : 'text-muted hover:text-ink'
+                }`}
+              >
+                <Upload size={14} /> Upload
+              </button>
+            </div>
+            <p className="hidden text-[11px] text-muted sm:block">
+              {mode === 'camera' ? 'Live camera preview' : 'JPG, PNG or WebP up to 12 MB'}
+            </p>
+          </div>
+
+          {/* Stage */}
+          <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-[#101613]">
+            {captured ? (
+              <div className="p-2">
+                <DetectionOverlay
+                  src={captured.url}
+                  alt="Captured meal"
+                  detections={detections}
+                  width={captured.width}
+                  height={captured.height}
+                  className="max-h-[54vh] bg-[#101613]"
+                />
+              </div>
+            ) : mode === 'camera' ? (
+              <div className="relative aspect-[4/3] w-full">
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className={`h-full w-full object-cover ${cameraStatus === 'live' ? '' : 'opacity-0'}`}
+                />
+                {cameraStatus !== 'live' ? (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+                    {cameraStatus === 'starting' ? (
+                      <>
+                        <Loader2 size={26} className="animate-spin text-lime" />
+                        <p className="text-[13px] font-semibold text-cream">Starting camera…</p>
+                        <p className="max-w-xs text-[11.5px] text-cream/60">
+                          Allow camera access when your browser asks.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-lime">
+                          <Camera size={22} />
+                        </span>
+                        <p className="text-[14px] font-bold text-cream">Camera is off</p>
+                        <p className="max-w-xs text-[11.5px] leading-relaxed text-cream/60">
+                          Start the camera and point it at your plate. Frames are processed locally in this
+                          browser.
+                        </p>
+                        <Button variant="lime" size="sm" onClick={startCamera} disabled={cameraStatus === 'starting'}>
+                          <Camera size={14} /> Start camera
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="pointer-events-none absolute inset-4 rounded-xl border border-lime/40">
+                      <span className="absolute -top-px left-4 h-3 w-6 border-x-2 border-t-2 border-lime" />
+                    </div>
+                    <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-ink/60 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-cream backdrop-blur">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-lime" /> Live
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragging(true)
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDragging(false)
+                  const file = e.dataTransfer.files?.[0]
+                  if (file) handleFile(file)
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                className={`flex aspect-[4/3] w-full cursor-pointer flex-col items-center justify-center gap-3 px-6 text-center transition ${
+                  dragging ? 'bg-forest/40' : 'bg-[#101613] hover:bg-[#151d19]'
+                }`}
+              >
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-lime">
+                  <ImagePlus size={22} />
+                </span>
+                <p className="text-[14px] font-bold text-cream">Drop a food photo here</p>
+                <p className="max-w-xs text-[11.5px] leading-relaxed text-cream/60">
+                  or click to browse. JPG, JPEG, PNG and WebP up to {MAX_FILE_MB} MB.
+                </p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/jpg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) handleFile(file)
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Camera error */}
+          {cameraError ? (
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#E7C7C1] bg-[#FCF1EF] px-3.5 py-3">
+              <ShieldAlert size={15} className="mt-0.5 shrink-0 text-[#A33A2B]" />
+              <div className="text-[12px] leading-relaxed text-[#7E3225]">
+                <p className="font-bold">Camera unavailable</p>
+                <p>{cameraError}</p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    onClick={startCamera}
+                    className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#7E3225] shadow-sm"
+                  >
+                    Try again
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMode('upload')
+                      setCameraError('')
+                    }}
+                    className="rounded-lg px-2.5 py-1 text-[11px] font-bold underline decoration-[#7E3225]/40 underline-offset-2"
+                  >
+                    Upload instead
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {uploadError ? (
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#E7C7C1] bg-[#FCF1EF] px-3.5 py-3 text-[12px] text-[#7E3225]">
+              <ShieldAlert size={15} className="mt-0.5 shrink-0" />
+              <p>{uploadError}</p>
+            </div>
+          ) : null}
+
+          {detectError ? (
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#E7C7C1] bg-[#FCF1EF] px-3.5 py-3 text-[12px] text-[#7E3225]">
+              <ShieldAlert size={15} className="mt-0.5 shrink-0" />
+              <div>
+                <p className="font-bold">Analysis failed</p>
+                <p>{detectError}</p>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Controls */}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {mode === 'camera' && !captured ? (
+              cameraStatus === 'live' ? (
+                <>
+                  <Button onClick={captureMeal} size="md">
+                    <CircleDot size={16} /> Capture meal
+                  </Button>
+                  <Button variant="secondary" size="md" onClick={stopCamera}>
+                    <CameraOff size={16} /> Stop camera
+                  </Button>
+                </>
+              ) : (
+                <Button onClick={startCamera} size="md" disabled={cameraStatus === 'starting'}>
+                  <Camera size={16} /> {cameraStatus === 'starting' ? 'Starting…' : 'Start camera'}
+                </Button>
+              )
+            ) : null}
+
+            {captured ? (
+              <>
+                <Button onClick={analyze} size="md" disabled={detecting || modelState === 'error'}>
+                  {detecting ? <Loader2 size={16} className="animate-spin" /> : <ScanLine size={16} />}
+                  {detecting ? 'Detecting food…' : detections.length ? 'Detect again' : 'Detect food'}
+                </Button>
+                <Button variant="secondary" size="md" onClick={resetCapture} disabled={detecting}>
+                  <RefreshCw size={16} /> Retake
+                </Button>
+                <Button variant="ghost" size="md" onClick={() => setManualOpen(true)}>
+                  <Plus size={16} /> Add item manually
+                </Button>
+              </>
+            ) : null}
+
+            {!captured && mode === 'upload' ? (
+              <Button variant="secondary" size="md" onClick={() => fileInputRef.current?.click()}>
+                <ImagePlus size={16} /> Choose a photo
+              </Button>
+            ) : null}
+          </div>
+
+          {detecting ? (
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center gap-2 text-[12px] font-semibold text-moss">
+                <Loader2 size={13} className="animate-spin" /> Running object detection on your image…
+              </div>
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-3/4" />
+            </div>
+          ) : null}
+
+          {/* Detected summary */}
+          {detections.length > 0 || manualItems.length > 0 ? (
+            <div className="mt-4 rounded-xl border border-line bg-sand/40 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[12px] font-bold text-ink">
+                  {supportedCount} recognised food{supportedCount === 1 ? '' : 's'}
+                  {manualItems.length ? ` · ${manualItems.length} added manually` : ''}
+                </p>
+                <Badge tone="lime">
+                  <Check2 /> ready to review
+                </Badge>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {detections.map((det) => (
+                  <span
+                    key={det.id}
+                    className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                      det.supported ? 'bg-white text-forest' : 'bg-[#FBF0D8] text-[#8A6417]'
+                    }`}
+                  >
+                    {det.label} · {det.confidence}%
+                    {det.supported ? '' : ' · not in database'}
+                  </span>
+                ))}
+                {manualItems.map((item) => (
+                  <span
+                    key={item.id}
+                    className="flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-forest"
+                  >
+                    {item.name}
+                    <button
+                      onClick={() => setManualItems((prev) => prev.filter((i) => i.id !== item.id))}
+                      aria-label={`Remove ${item.name}`}
+                      className="text-muted hover:text-[#A33A2B]"
+                    >
+                      <X size={10} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <Button className="mt-3" size="sm" onClick={() => reviewResults(manualItems)}>
+                Review nutrition <Sparkles size={14} />
+              </Button>
+            </div>
+          ) : null}
+        </Card>
+
+        {/* Side column */}
+        <div className="space-y-4">
+          <Card className="p-5">
+            <SectionHeading
+              title="How detection works"
+              subtitle="Real model output, honest limitations"
+            />
+            <ol className="mt-3 space-y-3">
+              {[
+                ['Frame capture', 'Your camera frame or uploaded image is drawn to a canvas in the browser.'],
+                ['Object detection', 'COCO-SSD finds objects and returns boxes, labels and confidence scores.'],
+                ['Label mapping', 'Labels are mapped onto the local nutrition reference table.'],
+                ['Portion estimate', 'Box area relative to the frame gives a rough weight range.'],
+              ].map(([title, body], i) => (
+                <li key={title} className="flex gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-limeSoft text-[10px] font-extrabold text-forest">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <p className="text-[12px] font-bold text-ink">{title}</p>
+                    <p className="text-[11px] leading-relaxed text-muted">{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="mt-4 rounded-xl bg-sand/60 px-3 py-2.5">
+              <p className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
+                Foods the model can name <InfoHint label="COCO-SSD is trained on 80 everyday object classes, only ten of which are foods. Everything else must be added manually." />
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                {SUPPORTED_CLASSES.join(', ')}
+              </p>
+              <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
+                Rice, pasta, curries and mixed dishes usually aren&rsquo;t detected. Add them with{' '}
+                <strong>Add item manually</strong> — that is expected, not a failure.
+              </p>
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <SectionHeading title="Reference catalogue" subtitle={`${FOODS.length} foods with per-100 g values`} />
+            <div className="mt-3 grid grid-cols-2 gap-1.5">
+              {FOODS.slice(0, 8).map((food) => (
+                <button
+                  key={food.id}
+                  onClick={() => {
+                    const item = {
+                      id: uid(),
+                      foodId: food.id,
+                      name: food.name,
+                      category: food.category,
+                      emoji: food.emoji,
+                      grams: food.serving,
+                      per100: food.per100,
+                      confidence: null,
+                      source: 'manual',
+                    }
+                    if (captured) {
+                      setManualItems((prev) =>
+                        prev.some((i) => i.foodId === food.id) ? prev : [...prev, item],
+                      )
+                    } else {
+                      setPendingScan({
+                        imageDataUrl: null,
+                        width: 1,
+                        height: 1,
+                        detections: [],
+                        items: [item],
+                        unmatched: [],
+                        source: 'manual',
+                        model: null,
+                      })
+                      navigate('/results')
+                    }
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-2 py-1.5 text-left text-[11px] font-semibold text-ink transition hover:border-moss/40 focus-ring"
+                >
+                  <span>{food.emoji}</span>
+                  <span className="truncate">{food.name}</span>
+                </button>
+              ))}
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-3 w-full"
+              onClick={() => setManualOpen(true)}
+            >
+              <Plus size={14} /> Browse all foods
+            </Button>
+          </Card>
+
+          <Disclaimer compact />
+        </div>
+      </div>
+
+      <FoodSearchDialog
+        open={manualOpen}
+        onClose={() => setManualOpen(false)}
+        onSelect={(food) => {
+          if (captured) {
+            addManualToDraft(food)
+          } else {
+            setPendingScan({
+              imageDataUrl: null,
+              width: 1,
+              height: 1,
+              detections: [],
+              items: [
+                {
+                  id: uid(),
+                  foodId: food.id,
+                  name: food.name,
+                  category: food.category,
+                  emoji: food.emoji,
+                  grams: food.serving,
+                  per100: food.per100,
+                  confidence: null,
+                  source: 'manual',
+                },
+              ],
+              unmatched: [],
+              source: 'manual',
+              model: null,
+            })
+            setManualOpen(false)
+            navigate('/results')
+          }
+        }}
+      />
+    </div>
+  )
+}
+
+function ModelBadge({ state }) {
+  if (state === 'ready') {
+    return (
+      <Badge tone="green">
+        <span className="h-1.5 w-1.5 rounded-full bg-moss" /> Detector ready
+      </Badge>
+    )
+  }
+  if (state === 'error') {
+    return (
+      <Badge tone="danger">
+        <ShieldAlert size={11} /> Detector offline
+      </Badge>
+    )
+  }
+  return (
+    <Badge tone="outline">
+      <Loader2 size={11} className="animate-spin" /> Loading detector…
+    </Badge>
+  )
+}
+
+function Check2() {
+  return <span aria-hidden="true">✓</span>
+}

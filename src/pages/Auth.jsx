@@ -1,0 +1,330 @@
+import { useState } from 'react'
+import { AlertCircle, ArrowRight, CandlestickChart, Check, Eye, EyeOff, Leaf, Lock, Mail, User } from 'lucide-react'
+import { Button } from '../components/ui.jsx'
+import { useAuth } from '../store/AuthContext.jsx'
+import { cx } from '../lib/utils.js'
+
+export function AuthLoading() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-cream">
+      <div className="flex flex-col items-center gap-3">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-forest text-lime">
+          <Leaf size={20} strokeWidth={2.2} />
+        </span>
+        <p className="text-[12.5px] font-semibold text-muted">Opening NutriVision…</p>
+      </div>
+    </div>
+  )
+}
+
+function GoogleMark() {
+  return (
+    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[12px] font-extrabold text-[#4285F4] ring-1 ring-line">
+      G
+    </span>
+  )
+}
+
+export default function AuthPage() {
+  const { signIn, signUp, signInWithGoogle, resetPassword, authErrorMessage } = useAuth()
+  const [mode, setMode] = useState('signin')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const isSignup = mode === 'signup'
+
+  const switchMode = (next) => {
+    setMode(next)
+    setError('')
+    setNotice('')
+  }
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+
+    if (!email.trim()) {
+      setError('Enter your email address.')
+      return
+    }
+    if (!password) {
+      setError('Enter your password.')
+      return
+    }
+    if (isSignup && password.length < 6) {
+      setError('Choose a password with at least 6 characters.')
+      return
+    }
+
+    setBusy(true)
+    try {
+      if (isSignup) await signUp(email, password, name)
+      else await signIn(email, password)
+    } catch (err) {
+      setError(authErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const google = async () => {
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      await signInWithGoogle()
+    } catch (err) {
+      setError(authErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const forgot = async () => {
+    setError('')
+    setNotice('')
+    if (!email.trim()) {
+      setError('Type your email address first, then choose “Forgot password”.')
+      return
+    }
+    setBusy(true)
+    try {
+      await resetPassword(email)
+      setNotice('Password reset email sent. Check your inbox.')
+    } catch (err) {
+      setError(authErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-cream lg:grid lg:grid-cols-[1.02fr_1fr]">
+      {/* Brand panel (desktop only) */}
+      <aside className="relative hidden overflow-hidden bg-forest lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <img
+          src="/images/hero.jpg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+        />
+        <div className="relative">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-forest">
+              <Leaf size={18} strokeWidth={2.3} />
+            </span>
+            <span className="leading-tight">
+              <span className="block font-display text-[15px] font-extrabold tracking-tight text-cream">
+                NutriVision
+              </span>
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-cream/60">
+                Food intelligence
+              </span>
+            </span>
+          </div>
+        </div>
+
+        <div className="relative max-w-md">
+          <h1 className="text-[34px] font-extrabold leading-[1.1] text-cream">
+            Know what&rsquo;s on your plate.
+          </h1>
+          <p className="mt-3 text-[14px] leading-relaxed text-cream/70">
+            Point your camera at a meal, review the recognised foods and portions, and keep a daily record
+            of the numbers that matter to you.
+          </p>
+          <ul className="mt-7 space-y-2.5">
+            {[
+              'Food detection that runs on your device',
+              'Portions you can correct in one tap',
+              'Your targets, not generic recommendations',
+            ].map((line) => (
+              <li key={line} className="flex items-start gap-2.5 text-[12.5px] text-cream/80">
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-lime/20 text-lime">
+                  <Check size={11} strokeWidth={3} />
+                </span>
+                {line}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="relative flex items-center gap-2 text-[11px] text-cream/50">
+          <CandlestickChart size={13} />
+          Estimates only — not a medical device.
+        </p>
+      </aside>
+
+      {/* Form panel */}
+      <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
+        <div className="w-full max-w-[400px]">
+          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-lime">
+              <Leaf size={18} strokeWidth={2.3} />
+            </span>
+            <span className="font-display text-[15px] font-extrabold tracking-tight text-ink">
+              NutriVision
+            </span>
+          </div>
+
+          <h2 className="text-[26px] font-extrabold leading-tight text-ink">
+            {isSignup ? 'Create your account' : 'Welcome back'}
+          </h2>
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
+            {isSignup
+              ? 'Your meals, targets and history stay attached to this account on this device.'
+              : 'Sign in to open your meals, targets and history.'}
+          </p>
+
+          <div className="mt-6 flex rounded-xl bg-sand p-1">
+            {[
+              { key: 'signin', label: 'Sign in' },
+              { key: 'signup', label: 'Create account' },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => switchMode(tab.key)}
+                className={cx(
+                  'flex-1 rounded-lg px-3 py-2 text-[12.5px] font-semibold transition',
+                  mode === tab.key ? 'bg-white text-forest shadow-sm' : 'text-muted hover:text-ink',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={submit} className="mt-5 space-y-3.5" noValidate>
+            {isSignup ? (
+              <div>
+                <label htmlFor="auth-name" className="label mb-1.5 block">
+                  Name <span className="font-medium normal-case tracking-normal text-muted/70">(optional)</span>
+                </label>
+                <div className="relative">
+                  <User size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                  <input
+                    id="auth-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="name"
+                    placeholder="Your name"
+                    className="field pl-10"
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            <div>
+              <label htmlFor="auth-email" className="label mb-1.5 block">
+                Email
+              </label>
+              <div className="relative">
+                <Mail size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  id="auth-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="you@example.com"
+                  className="field pl-10"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <label htmlFor="auth-password" className="label block">
+                  Password
+                </label>
+                {!isSignup ? (
+                  <button
+                    type="button"
+                    onClick={forgot}
+                    disabled={busy}
+                    className="text-[11px] font-semibold text-moss transition hover:text-forest disabled:opacity-50"
+                  >
+                    Forgot password?
+                  </button>
+                ) : null}
+              </div>
+              <div className="relative">
+                <Lock size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={isSignup ? 'new-password' : 'current-password'}
+                  placeholder={isSignup ? 'At least 6 characters' : 'Your password'}
+                  className="field pl-10 pr-11"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-muted transition hover:bg-sand hover:text-ink focus-ring"
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </div>
+
+            {error ? (
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-[#E7C7C1] bg-[#FCF1EF] px-3 py-2.5 text-[12px] leading-relaxed text-[#A33A2B]"
+              >
+                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                {error}
+              </p>
+            ) : null}
+
+            {notice ? (
+              <p
+                role="status"
+                className="flex items-start gap-2 rounded-xl border border-line bg-limeSoft/60 px-3 py-2.5 text-[12px] leading-relaxed text-forest"
+              >
+                <Check size={14} className="mt-0.5 shrink-0" />
+                {notice}
+              </p>
+            ) : null}
+
+            <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              {busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}
+              {busy ? null : <ArrowRight size={16} />}
+            </Button>
+          </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-line" />
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">or</span>
+            <span className="h-px flex-1 bg-line" />
+          </div>
+
+          <button
+            type="button"
+            onClick={google}
+            disabled={busy}
+            className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-white text-[14px] font-semibold text-ink transition hover:border-moss/40 hover:bg-sand/50 disabled:cursor-not-allowed disabled:opacity-50 focus-ring"
+          >
+            <GoogleMark />
+            Continue with Google
+          </button>
+
+          <p className="mt-6 text-center text-[11px] leading-relaxed text-muted">
+            Your meals and targets are saved to your Firebase account, with a copy kept in this browser so the
+            app keeps working offline. NutriVision is not a medical device and does not provide medical advice.
+          </p>
+        </div>
+      </main>
+    </div>
+  )
+}

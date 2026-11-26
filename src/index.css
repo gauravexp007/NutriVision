@@ -1,0 +1,149 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-cream text-ink font-sans antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight;
+  }
+  ::selection {
+    background: #d9f2ab;
+    color: #14532d;
+  }
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 999px;
+    background: #e6e1d4;
+  }
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 18px;
+    width: 18px;
+    border-radius: 999px;
+    background: #14532d;
+    border: 3px solid #faf8f2;
+    box-shadow: 0 1px 4px rgba(20, 83, 45, 0.4);
+    cursor: pointer;
+  }
+  input[type='range']::-moz-range-thumb {
+    height: 14px;
+    width: 14px;
+    border-radius: 999px;
+    background: #14532d;
+    border: 3px solid #faf8f2;
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .card {
+    /* min-w-0 lets cards sit in grid/flex tracks without forcing them wider
+       than the viewport when their content is long. */
+    @apply min-w-0 rounded-2xl border border-line bg-white shadow-card;
+  }
+  .label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-muted;
+  }
+  .field {
+    @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/60 focus:border-moss focus:ring-4 focus:ring-moss/10;
+  }
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss focus-visible:ring-offset-2 focus-visible:ring-offset-cream;
+  }
+}
+
+@keyframes skeletonWave {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #efeadf;
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: skeletonWave 1.6s infinite;
+}
+
+/* thin scrollbars for the small scroll regions */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #d6d0c1 transparent;
+}
+.scroll-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: #d6d0c1;
+  border-radius: 999px;
+}
+
+.recharts-wrapper :focus {
+  outline: none;
+}
+
+/* Neumorphic surfaces used by the dashboard nutrient analysis. They rely on the
+   warm cream background, so the light shadow is a warm white and the dark one a
+   very soft green-black. */
+.neu {
+  background-color: #f3eee2;
+  box-shadow:
+    -8px -8px 18px rgba(255, 255, 255, 0.9),
+    10px 10px 22px rgba(30, 36, 33, 0.1);
+}
+.neu-sm {
+  background-color: #f8f5ee;
+  box-shadow:
+    -4px -4px 9px rgba(255, 255, 255, 0.9),
+    5px 5px 11px rgba(30, 36, 33, 0.08);
+}
+.neu-inset {
+  background-color: #f3eee3;
+  box-shadow:
+    inset 4px 4px 9px rgba(30, 36, 33, 0.1),
+    inset -4px -4px 9px rgba(255, 255, 255, 0.9);
+}
+.neu-tile {
+  background-color: #fbf8f1;
+  box-shadow:
+    -6px -6px 14px rgba(255, 255, 255, 0.95),
+    8px 8px 18px rgba(30, 36, 33, 0.12);
+  transition:
+    box-shadow 240ms ease,
+    transform 240ms ease;
+}
+.neu-tile:hover {
+  box-shadow:
+    -6px -6px 14px rgba(255, 255, 255, 1),
+    9px 9px 20px rgba(30, 36, 33, 0.14);
+}
+.neu-tile:active {
+  box-shadow:
+    inset 4px 4px 9px rgba(30, 36, 33, 0.1),
+    inset -4px -4px 9px rgba(255, 255, 255, 0.9);
+  transform: translateY(0.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neu-tile {
+    transition: none;
+  }
+}
