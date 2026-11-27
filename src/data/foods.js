@@ -1,3 +1,5 @@
+import { DISH_FOODS } from './dishes.js'
+
 /**
  * Local nutrition reference dataset.
  *
@@ -89,7 +91,7 @@ const ROWS = [
   ['fried chicken', 'Fried chicken', 'Fast food', 246, 19.6, 10.2, 13.9, 0.5, 0.2, 150, '🍗'],
 ]
 
-export const FOODS = ROWS.map(
+const BASE_FOODS = ROWS.map(
   ([id, name, category, kcal, protein, carbs, fat, fiber, sugar, serving, emoji]) => ({
     id,
     name,
@@ -99,6 +101,9 @@ export const FOODS = ROWS.map(
     per100: { kcal, protein, carbs, fat, fiber, sugar },
   }),
 )
+
+// Dish records cover every class the trained food classifier can recognise.
+export const FOODS = [...BASE_FOODS, ...DISH_FOODS]
 
 export const FOOD_BY_ID = Object.fromEntries(FOODS.map((f) => [f.id, f]))
 
@@ -112,6 +117,7 @@ export const CATEGORY_ACCENT = {
   Dairy: '#8FA7C4',
   'Fats & oils': '#8A9A5B',
   Snacks: '#B98A5E',
+  Meals: '#4F8A5B',
   Desserts: '#C77C9B',
   'Fast food': '#C4703F',
 }

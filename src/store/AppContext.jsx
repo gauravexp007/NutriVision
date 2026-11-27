@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { FOOD_BY_ID } from '../data/foods.js'
 import { PROFILE_DEFAULT_TARGETS, sumNutrition } from '../lib/nutrition.js'
-import { dateKey, uid } from '../lib/utils.js'
+import { dateKey, uid as newId } from '../lib/utils.js'
 import {
   cloudErrorMessage,
   loadCloudMeals,
@@ -62,7 +62,7 @@ function sampleMeals() {
     created.setDate(created.getDate() - daysAgo)
     created.setHours(hour, 15, 0, 0)
     return {
-      id: uid(),
+      id: newId(),
       createdAt: created.toISOString(),
       dateKey: dateKey(created),
       mealType,
@@ -72,7 +72,7 @@ function sampleMeals() {
       items: items.map(([foodId, grams]) => {
         const food = FOOD_BY_ID[foodId]
         return {
-          id: uid(),
+          id: newId(),
           foodId,
           name: food.name,
           category: food.category,
@@ -232,7 +232,7 @@ export function AppProvider({ children, uid = null }) {
   }, [uid])
 
   const addMeal = useCallback((meal) => {
-    const record = { ...meal, id: uid(), createdAt: meal.createdAt || new Date().toISOString() }
+    const record = { ...meal, id: newId(), createdAt: meal.createdAt || new Date().toISOString() }
     record.dateKey = meal.dateKey || dateKey(new Date(record.createdAt))
     setMeals((prev) => [record, ...prev])
     return record

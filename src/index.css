@@ -180,3 +180,169 @@
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Luxury layer
+
+   Editorial serif headlines, gilt hairlines and stacked frames. Everything is
+   flat colour plus a hairline and a soft shadow — no gradients — so the warm
+   cream and forest-green identity stays intact.
+   ------------------------------------------------------------------------- */
+
+.luxe-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: #a9854f;
+}
+.luxe-eyebrow::before {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 1px;
+  background: #c9ab77;
+}
+
+.luxe-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.02;
+}
+.luxe-title em {
+  font-style: italic;
+  color: #3d7a58;
+}
+
+/* Three stacked layers: an outer parchment mount, a gilt hairline, and the
+   content itself. */
+.luxe-frame {
+  position: relative;
+  border-radius: 26px;
+  background: #fbf7ee;
+  padding: 9px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px #e7dfcb,
+    0 26px 48px -34px rgba(20, 40, 28, 0.55);
+}
+.luxe-frame::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 21px;
+  border: 1px solid rgba(169, 133, 79, 0.4);
+  pointer-events: none;
+}
+
+.luxe-plate {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #101713;
+  box-shadow:
+    inset 0 0 0 1px rgba(234, 223, 200, 0.16),
+    inset 0 20px 44px -32px rgba(0, 0, 0, 0.9);
+}
+
+.luxe-corner {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border-color: #c9a96e;
+  pointer-events: none;
+  z-index: 2;
+}
+.luxe-corner-tl {
+  top: 6px;
+  left: 6px;
+  border-top: 1px solid;
+  border-left: 1px solid;
+}
+.luxe-corner-tr {
+  top: 6px;
+  right: 6px;
+  border-top: 1px solid;
+  border-right: 1px solid;
+}
+.luxe-corner-bl {
+  bottom: 6px;
+  left: 6px;
+  border-bottom: 1px solid;
+  border-left: 1px solid;
+}
+.luxe-corner-br {
+  bottom: 6px;
+  right: 6px;
+  border-bottom: 1px solid;
+  border-right: 1px solid;
+}
+
+.luxe-card {
+  position: relative;
+  border-radius: 22px;
+  border: 1px solid #e6dfcc;
+  background: #fffdf8;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 22px 44px -34px rgba(24, 44, 32, 0.5);
+}
+.luxe-card::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 16px;
+  border: 1px solid rgba(169, 133, 79, 0.16);
+  pointer-events: none;
+}
+
+.luxe-rule {
+  position: relative;
+  height: 1px;
+  background: #e6dfcc;
+}
+.luxe-rule::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #c9a96e;
+}
+
+.luxe-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid #e8ddc5;
+  background: #fdfaf2;
+  padding: 0.2rem 0.6rem;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #33413a;
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+.luxe-chip:hover {
+  border-color: #c9ab77;
+  box-shadow: 0 6px 14px -10px rgba(24, 44, 32, 0.6);
+}
+.luxe-chip span {
+  font-weight: 500;
+  color: #7b8378;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .luxe-chip {
+    transition: none;
+  }
+}

@@ -167,7 +167,12 @@ export default function Analytics() {
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</p>
               <Icon size={14} className="text-moss" />
             </div>
-            <p className="mt-1.5 font-display text-[21px] font-extrabold leading-none text-ink">{value}</p>
+            <p
+              className="mt-1.5 font-display text-[21px] font-extrabold leading-none text-ink"
+              data-count-to={typeof value === 'number' ? value : undefined}
+            >
+              {value}
+            </p>
             <p className="mt-1 text-[10.5px] text-muted">{unit}</p>
           </Card>
         ))}

@@ -1,0 +1,88 @@
+/**
+ * Dish nutrition reference table.
+ *
+ * One row per dish that NutriVision's trained food classifier can recognise.
+ * Values are approximate per-100 g edible portion of a typical preparation,
+ * compiled from public reference tables (USDA FoodData Central style figures)
+ * and rounded. They describe an average version of the dish, not the exact
+ * plate in front of the camera — the user can always correct the portion.
+ *
+ * Format: [id, name, category, kcal, protein, carbs, fat, fibre, sugar, serving, emoji]
+ */
+const ROWS = [
+  ['apple pie', 'Apple pie', 'Desserts', 237, 2.1, 34.0, 11.0, 1.4, 15.0, 130, '🥧'],
+  ['baby back ribs', 'BBQ pork ribs', 'Protein', 290, 22.0, 1.5, 22.0, 0.0, 0.0, 200, '🍖'],
+  ['baklava', 'Baklava', 'Desserts', 428, 6.5, 47.0, 25.0, 1.6, 28.0, 60, '🍯'],
+  ['bibimbap', 'Bibimbap', 'Meals', 130, 6.0, 17.0, 4.0, 1.5, 3.0, 350, '🍲'],
+  ['bruschetta', 'Bruschetta', 'Grains', 220, 6.0, 26.0, 10.0, 1.8, 3.0, 120, '🍞'],
+  ['caesar salad', 'Caesar salad', 'Vegetable', 180, 8.0, 5.0, 15.0, 1.5, 2.0, 200, '🥗'],
+  ['caprese salad', 'Caprese salad', 'Vegetable', 175, 11.0, 3.0, 13.0, 0.5, 2.5, 180, '🥗'],
+  ['carrot cake', 'Carrot cake', 'Desserts', 415, 4.5, 52.0, 21.0, 1.5, 34.0, 110, '🍰'],
+  ['cheesecake', 'Cheesecake', 'Desserts', 321, 5.5, 25.0, 22.0, 0.5, 21.0, 120, '🍰'],
+  ['chicken curry', 'Chicken curry', 'Meals', 165, 12.0, 6.0, 10.0, 1.2, 2.5, 300, '🍛'],
+  ['chicken quesadilla', 'Chicken quesadilla', 'Fast food', 250, 14.0, 22.0, 12.0, 1.6, 1.8, 200, '🌮'],
+  ['chicken wings', 'Chicken wings', 'Fast food', 290, 25.0, 5.0, 19.0, 0.3, 1.0, 150, '🍗'],
+  ['chocolate cake', 'Chocolate cake', 'Desserts', 370, 5.0, 50.0, 16.0, 2.0, 34.0, 110, '🍫'],
+  ['chocolate mousse', 'Chocolate mousse', 'Desserts', 260, 4.0, 28.0, 15.0, 1.5, 24.0, 100, '🍮'],
+  ['churros', 'Churros', 'Desserts', 452, 6.0, 55.0, 23.0, 1.5, 18.0, 75, '🥨'],
+  ['clam chowder', 'Clam chowder', 'Meals', 95, 5.0, 9.0, 4.5, 0.4, 1.5, 300, '🍲'],
+  ['club sandwich', 'Club sandwich', 'Fast food', 245, 12.0, 26.0, 11.0, 2.0, 4.0, 220, '🥪'],
+  ['crab cakes', 'Crab cakes', 'Protein', 210, 13.0, 13.0, 12.0, 0.5, 1.0, 150, '🦀'],
+  ['creme brulee', 'Crème brûlée', 'Desserts', 340, 5.0, 28.0, 23.0, 0.0, 25.0, 120, '🍮'],
+  ['croque madame', 'Croque madame', 'Fast food', 285, 15.0, 24.0, 15.0, 1.5, 3.0, 220, '🥪'],
+  ['cupcakes', 'Cupcake', 'Desserts', 380, 4.5, 54.0, 16.0, 0.8, 38.0, 70, '🧁'],
+  ['deviled eggs', 'Deviled eggs', 'Protein', 220, 10.0, 2.0, 19.0, 0.0, 1.0, 60, '🥚'],
+  ['dumplings', 'Dumplings', 'Meals', 200, 8.0, 24.0, 8.0, 1.4, 1.5, 180, '🥟'],
+  ['edamame', 'Edamame', 'Vegetable', 122, 11.0, 9.0, 5.0, 5.0, 2.0, 100, '🫛'],
+  ['eggs benedict', 'Eggs benedict', 'Meals', 250, 12.0, 14.0, 17.0, 1.0, 2.0, 220, '🍳'],
+  ['falafel', 'Falafel', 'Protein', 333, 13.0, 32.0, 18.0, 5.0, 1.5, 120, '🧆'],
+  ['filet mignon', 'Filet mignon', 'Protein', 220, 26.0, 0.0, 13.0, 0.0, 0.0, 180, '🥩'],
+  ['fish and chips', 'Fish and chips', 'Fast food', 250, 12.0, 25.0, 11.0, 2.0, 0.5, 300, '🍟'],
+  ['french onion soup', 'French onion soup', 'Meals', 75, 4.0, 8.0, 3.0, 0.8, 3.0, 300, '🍲'],
+  ['french toast', 'French toast', 'Grains', 290, 8.0, 32.0, 14.0, 1.2, 10.0, 140, '🍞'],
+  ['fried calamari', 'Fried calamari', 'Protein', 230, 15.0, 15.0, 12.0, 0.5, 0.5, 150, '🦑'],
+  ['fried rice', 'Fried rice', 'Meals', 175, 5.0, 25.0, 6.0, 0.8, 1.0, 250, '🍚'],
+  ['frozen yogurt', 'Frozen yoghurt', 'Desserts', 159, 3.5, 24.0, 5.0, 0.2, 22.0, 120, '🍦'],
+  ['garlic bread', 'Garlic bread', 'Grains', 350, 8.0, 42.0, 16.0, 2.0, 3.0, 70, '🥖'],
+  ['greek salad', 'Greek salad', 'Vegetable', 130, 3.5, 6.0, 11.0, 2.0, 3.5, 220, '🥗'],
+  ['grilled cheese sandwich', 'Grilled cheese sandwich', 'Fast food', 340, 12.0, 28.0, 20.0, 1.6, 4.0, 150, '🥪'],
+  ['guacamole', 'Guacamole', 'Vegetable', 155, 2.0, 9.0, 14.0, 6.0, 0.7, 80, '🥑'],
+  ['gyoza', 'Gyoza', 'Meals', 210, 8.0, 22.0, 10.0, 1.5, 1.5, 150, '🥟'],
+  ['hummus', 'Hummus', 'Vegetable', 166, 8.0, 14.0, 10.0, 6.0, 0.5, 80, '🫘'],
+  ['lasagna', 'Lasagna', 'Meals', 160, 9.0, 16.0, 7.0, 1.5, 3.0, 300, '🍲'],
+  ['lobster roll', 'Lobster roll', 'Fast food', 240, 13.0, 22.0, 12.0, 1.2, 4.0, 200, '🦞'],
+  ['macaroni and cheese', 'Macaroni and cheese', 'Meals', 205, 8.0, 24.0, 8.5, 1.0, 2.5, 280, '🧀'],
+  ['macarons', 'Macaron', 'Desserts', 400, 7.0, 55.0, 17.0, 1.0, 45.0, 60, '🍪'],
+  ['miso soup', 'Miso soup', 'Meals', 35, 3.0, 3.0, 1.2, 0.6, 0.8, 250, '🍜'],
+  ['nachos', 'Nachos', 'Fast food', 300, 9.0, 33.0, 15.0, 2.5, 2.0, 200, '🌮'],
+  ['omelette', 'Omelette', 'Protein', 154, 11.0, 1.0, 12.0, 0.0, 0.5, 180, '🍳'],
+  ['onion rings', 'Onion rings', 'Fast food', 350, 5.0, 41.0, 19.0, 2.2, 4.0, 120, '🧅'],
+  ['pad thai', 'Pad thai', 'Meals', 190, 8.0, 25.0, 7.0, 1.8, 5.0, 300, '🍜'],
+  ['paella', 'Paella', 'Meals', 155, 8.0, 19.0, 5.0, 1.2, 1.5, 350, '🥘'],
+  ['pancakes', 'Pancakes', 'Grains', 227, 6.5, 30.0, 9.0, 1.0, 8.0, 180, '🥞'],
+  ['peking duck', 'Peking duck', 'Protein', 300, 19.0, 2.0, 24.0, 0.0, 1.0, 150, '🦆'],
+  ['pho', 'Pho', 'Meals', 70, 5.0, 8.0, 1.5, 0.6, 1.0, 400, '🍜'],
+  ['pork chop', 'Pork chop', 'Protein', 245, 26.0, 0.0, 15.0, 0.0, 0.0, 170, '🥩'],
+  ['ramen', 'Ramen', 'Meals', 120, 5.5, 16.0, 4.0, 1.0, 0.8, 400, '🍜'],
+  ['risotto', 'Risotto', 'Meals', 135, 4.0, 22.0, 4.0, 0.8, 1.0, 300, '🍚'],
+  ['sashimi', 'Sashimi', 'Protein', 130, 22.0, 0.0, 4.5, 0.0, 0.0, 120, '🐟'],
+  ['scallops', 'Scallops', 'Protein', 111, 20.0, 3.0, 1.2, 0.0, 0.0, 120, '🐚'],
+  ['shrimp and grits', 'Shrimp and grits', 'Meals', 170, 10.0, 14.0, 8.0, 0.6, 1.2, 300, '🍤'],
+  ['spaghetti bolognese', 'Spaghetti bolognese', 'Meals', 145, 7.0, 18.0, 4.5, 1.5, 2.5, 300, '🍝'],
+  ['spaghetti carbonara', 'Spaghetti carbonara', 'Meals', 190, 9.0, 22.0, 7.5, 1.2, 1.5, 300, '🍝'],
+  ['spring rolls', 'Spring rolls', 'Meals', 200, 6.0, 24.0, 9.0, 1.8, 2.0, 140, '🥟'],
+  ['sushi', 'Sushi', 'Meals', 145, 8.0, 20.0, 3.0, 0.6, 3.0, 180, '🍣'],
+  ['tiramisu', 'Tiramisu', 'Desserts', 283, 5.0, 27.0, 17.0, 0.5, 20.0, 120, '🍰'],
+  ['waffles', 'Waffle', 'Grains', 290, 7.0, 35.0, 13.0, 1.2, 8.0, 150, '🧇'],
+]
+
+export const DISH_FOODS = ROWS.map(
+  ([id, name, category, kcal, protein, carbs, fat, fiber, sugar, serving, emoji]) => ({
+    id,
+    name,
+    category,
+    serving,
+    emoji,
+    per100: { kcal, protein, carbs, fat, fiber, sugar },
+  }),
+)

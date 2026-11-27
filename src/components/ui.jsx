@@ -12,6 +12,48 @@ export function Card({ className, children, ...rest }) {
   )
 }
 
+/**
+ * A stacked luxury mount: parchment bezel, gilt hairline and corner brackets
+ * around whatever sits inside it.
+ */
+export function LuxeFrame({ children, className, corners = true }) {
+  return (
+    <div className={cx('luxe-frame', className)}>
+      {corners ? (
+        <>
+          <span className="luxe-corner luxe-corner-tl" aria-hidden="true" />
+          <span className="luxe-corner luxe-corner-tr" aria-hidden="true" />
+          <span className="luxe-corner luxe-corner-bl" aria-hidden="true" />
+          <span className="luxe-corner luxe-corner-br" aria-hidden="true" />
+        </>
+      ) : null}
+      {children}
+    </div>
+  )
+}
+
+/** Editorial page heading: gilt eyebrow, serif headline and one italic accent word. */
+export function LuxeHeading({ eyebrow, title, accent, subtitle, children, className }) {
+  return (
+    <div className={cx('min-w-0', className)}>
+      {eyebrow ? <p className="luxe-eyebrow">{eyebrow}</p> : null}
+      <h1 className="luxe-title mt-2 text-[30px] text-ink sm:text-[38px]">
+        {title}
+        {accent ? (
+          <>
+            {' '}
+            <em>{accent}</em>
+          </>
+        ) : null}
+      </h1>
+      {subtitle ? (
+        <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-muted">{subtitle}</p>
+      ) : null}
+      {children}
+    </div>
+  )
+}
+
 const VARIANTS = {
   primary: 'bg-forest text-cream hover:bg-[#0f4224] active:bg-[#0c371d] shadow-sm',
   lime: 'bg-lime text-forest hover:bg-[#b2e269] font-bold',

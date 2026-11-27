@@ -17,9 +17,11 @@ import DetectionOverlay from '../components/DetectionOverlay.jsx'
 import FoodItemEditor from '../components/FoodItemEditor.jsx'
 import FoodSearchDialog from '../components/FoodSearchDialog.jsx'
 import { MacroBar, NutrientGrid } from '../components/NutritionPanel.jsx'
-import { Badge, Button, Card, Disclaimer, EmptyState, InfoHint, SectionHeading } from '../components/ui.jsx'
+import { Badge, Button, Card, Disclaimer, EmptyState, InfoHint, LuxeFrame, LuxeHeading, SectionHeading } from '../components/ui.jsx'
 import { MEAL_TYPES } from '../components/MealCard.jsx'
 import { macroDistribution, sumNutrition } from '../lib/nutrition.js'
+import { INGREDIENT_SOURCE_NOTE } from '../data/dishIngredients.js'
+import { allergensFor, allergensForItems, ingredientsFor, withIngredients } from '../lib/ingredients.js'
 import { cx, mealTypeForNow, uid } from '../lib/utils.js'
 import { useApp } from '../store/AppContext.jsx'
 
@@ -32,7 +34,7 @@ function suggestName(items) {
 export default function Results() {
   const navigate = useNavigate()
   const { pendingScan, setPendingScan, addMeal, profile } = useApp()
-  const [items, setItems] = useState(() => pendingScan?.items || [])
+  const [items, setItems] = useState(() => (pendingScan?.items || []).map(withIngredients))
   const [mealType, setMealType] = useState(mealTypeForNow())
   const [name, setName] = useState(() => suggestName(pendingScan?.items || []))
   const [showBoxes, setShowBoxes] = useState(true)
@@ -43,6 +45,16 @@ export default function Results() {
 
   const totals = useMemo(() => sumNutrition(items), [items])
   const distribution = macroDistribution(totals)
+  const ingredientRows = useMemo(
+    () =>
+      items.map((item) => ({
+        item,
+        list: ingredientsFor(item.foodId, item.grams, item.name),
+        allergens: allergensFor(item.foodId),
+      })),
+    [items],
+  )
+  const mealAllergens = useMemo(() => allergensForItems(items), [items])
 
   if (!pendingScan) {
     return (
@@ -113,7 +125,7 @@ export default function Results() {
     addMeal({
       name: name.trim() || suggestName(items) || 'Meal',
       mealType,
-      items: items.map(({ estimate, ...rest }) => rest),
+      items: items.map(({ estimate, ...rest }) => withIngredients(rest)),
       imageDataUrl: pendingScan.imageDataUrl || null,
       source: pendingScan.source,
       model: pendingScan.model,
@@ -125,21 +137,20 @@ export default function Results() {
 
   return (
     <div className="space-y-5">
+      <Link
+        to="/scan"
+        className="mb-3 inline-flex items-center gap-1.5 rounded text-[11.5px] font-bold text-muted transition hover:text-forest focus-ring"
+      >
+        <ArrowLeft size={13} /> Back to scanner
+      </Link>
+
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link
-            to="/scan"
-            className="mb-2 inline-flex items-center gap-1.5 text-[11.5px] font-bold text-muted transition hover:text-forest focus-ring rounded"
-          >
-            <ArrowLeft size={13} /> Back to scanner
-          </Link>
-          <h1 className="text-[26px] font-extrabold leading-tight text-ink sm:text-[30px]">
-            Nutrition results
-          </h1>
-          <p className="mt-1 text-[13.5px] text-muted">
-            Review what was detected, correct anything wrong and adjust portions before saving.
-          </p>
-        </div>
+        <LuxeHeading
+          eyebrow="The tasting report"
+          title="Nutrition results"
+          accent="at a glance"
+          subtitle="Review what was detected, correct anything wrong and adjust portions before saving. Every figure below is traceable to the model output or the reference table."
+        />
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="outline">
             <Sparkles size={11} /> {pendingScan.model || 'Manual entry'}
@@ -151,7 +162,7 @@ export default function Results() {
       <div className="grid gap-5 lg:grid-cols-[1.05fr_1fr] lg:items-start">
         {/* Left: image + provenance */}
         <div className="space-y-4 lg:sticky lg:top-6">
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden luxe-card">
             {pendingScan.imageDataUrl ? (
               <>
                 <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
@@ -167,6 +178,7 @@ export default function Results() {
                   </button>
                 </div>
                 <div className="bg-[#101613] p-2">
+                  <div className="luxe-plate p-1.5">
                   <DetectionOverlay
                     src={pendingScan.imageDataUrl}
                     alt="Analyzed meal"
@@ -176,6 +188,7 @@ export default function Results() {
                     muted={!showBoxes}
                     className={cx('max-h-[52vh] bg-[#101613]', !showBoxes && 'invisible')}
                   />
+                  </div>
                 </div>
               </>
             ) : (
@@ -279,7 +292,7 @@ export default function Results() {
               <div className="flex items-end justify-between">
                 <div>
                   <p className="label">Meal total</p>
-                  <p className="font-display text-[26px] font-extrabold leading-none text-forest">
+                  <p className="font-luxe text-[34px] font-semibold leading-none text-forest">
                     {totals.kcal}
                     <span className="ml-1 text-[12px] font-bold text-muted">kcal</span>
                   </p>
@@ -336,6 +349,59 @@ export default function Results() {
               </Card>
             ) : null}
           </div>
+
+          {ingredientRows.length ? (
+            <Card className="p-4 sm:p-5 luxe-card">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SectionHeading
+                  title="Ingredients on the plate"
+                  subtitle="What each recognised dish is made of"
+                />
+                <InfoHint label={INGREDIENT_SOURCE_NOTE} />
+              </div>
+              <div className="mt-4 space-y-4">
+                {ingredientRows.map(({ item, list, allergens }) => (
+                  <div key={item.id}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="truncate text-[12.5px] font-bold text-ink">
+                        <span className="mr-1">{item.emoji}</span>
+                        {item.name}
+                      </p>
+                      <p className="shrink-0 text-[10.5px] font-semibold text-muted">
+                        {item.grams} g · {list.length} ingredient{list.length === 1 ? '' : 's'}
+                      </p>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {list.map((ingredient) => (
+                        <span key={ingredient.name} className="luxe-chip">
+                          {ingredient.name}
+                          <span>{ingredient.grams} g</span>
+                        </span>
+                      ))}
+                    </div>
+                    {allergens.length ? (
+                      <p className="mt-1.5 text-[10.5px] font-semibold text-clay">
+                        Contains: {allergens.join(' · ')}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              {mealAllergens.length ? (
+                <div className="mt-4 rounded-xl border border-giltSoft bg-parchment px-3 py-2.5">
+                  <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">
+                    Allergens across this meal
+                  </p>
+                  <p className="mt-1 text-[11.5px] font-semibold text-ink">{mealAllergens.join(' · ')}</p>
+                  <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                    Derived from the reference ingredients. Check packaging and restaurant details when an
+                    allergy matters.
+                  </p>
+                </div>
+              ) : null}
+              <p className="mt-3 text-[10px] leading-relaxed text-muted">{INGREDIENT_SOURCE_NOTE}</p>
+            </Card>
+          ) : null}
 
           <Card className="p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">

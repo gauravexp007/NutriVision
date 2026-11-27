@@ -1,0 +1,90 @@
+/**
+ * Lookup from the trained food model's class labels (Food-101 label names) to
+ * the ids in the local nutrition dataset.
+ *
+ * The classifier outputs one of these labels; the app then reads the per-100 g
+ * nutrition record for the mapped food. Keeping the mapping here means the
+ * model's raw labels never leak into the interface.
+ */
+export const CLASS_TO_FOOD = {
+  apple_pie: 'apple pie',
+  baby_back_ribs: 'baby back ribs',
+  baklava: 'baklava',
+  bibimbap: 'bibimbap',
+  bruschetta: 'bruschetta',
+  caesar_salad: 'caesar salad',
+  caprese_salad: 'caprese salad',
+  carrot_cake: 'carrot cake',
+  cheesecake: 'cheesecake',
+  chicken_curry: 'chicken curry',
+  chicken_quesadilla: 'chicken quesadilla',
+  chicken_wings: 'chicken wings',
+  chocolate_cake: 'chocolate cake',
+  chocolate_mousse: 'chocolate mousse',
+  churros: 'churros',
+  clam_chowder: 'clam chowder',
+  club_sandwich: 'club sandwich',
+  crab_cakes: 'crab cakes',
+  creme_brulee: 'creme brulee',
+  croque_madame: 'croque madame',
+  cup_cakes: 'cupcakes',
+  deviled_eggs: 'deviled eggs',
+  donuts: 'donut',
+  dumplings: 'dumplings',
+  edamame: 'edamame',
+  eggs_benedict: 'eggs benedict',
+  falafel: 'falafel',
+  filet_mignon: 'filet mignon',
+  fish_and_chips: 'fish and chips',
+  french_fries: 'fries',
+  french_onion_soup: 'french onion soup',
+  french_toast: 'french toast',
+  fried_calamari: 'fried calamari',
+  fried_rice: 'fried rice',
+  frozen_yogurt: 'frozen yogurt',
+  garlic_bread: 'garlic bread',
+  greek_salad: 'greek salad',
+  grilled_cheese_sandwich: 'grilled cheese sandwich',
+  grilled_salmon: 'salmon',
+  guacamole: 'guacamole',
+  gyoza: 'gyoza',
+  hamburger: 'hamburger',
+  hot_dog: 'hot dog',
+  hummus: 'hummus',
+  ice_cream: 'ice cream',
+  lasagna: 'lasagna',
+  lobster_roll_sandwich: 'lobster roll',
+  macaroni_and_cheese: 'macaroni and cheese',
+  macarons: 'macarons',
+  miso_soup: 'miso soup',
+  nachos: 'nachos',
+  omelette: 'omelette',
+  onion_rings: 'onion rings',
+  pad_thai: 'pad thai',
+  paella: 'paella',
+  pancakes: 'pancakes',
+  peking_duck: 'peking duck',
+  pho: 'pho',
+  pizza: 'pizza',
+  pork_chop: 'pork chop',
+  ramen: 'ramen',
+  risotto: 'risotto',
+  sashimi: 'sashimi',
+  scallops: 'scallops',
+  shrimp_and_grits: 'shrimp and grits',
+  spaghetti_bolognese: 'spaghetti bolognese',
+  spaghetti_carbonara: 'spaghetti carbonara',
+  spring_rolls: 'spring rolls',
+  steak: 'beef',
+  sushi: 'sushi',
+  tacos: 'taco',
+  tiramisu: 'tiramisu',
+  waffles: 'waffles',
+}
+
+/** Human-readable fallback for a class that has no nutrition mapping. */
+export function prettyLabel(label) {
+  return String(label || '')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+}

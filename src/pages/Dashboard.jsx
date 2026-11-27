@@ -34,13 +34,14 @@ export default function Dashboard() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="label">{formatFullDate()}</p>
-          <h1 className="mt-1 text-[26px] font-extrabold leading-tight text-ink sm:text-[30px]">
+        <div className="min-w-0">
+          <p className="luxe-eyebrow">{formatFullDate()}</p>
+          <h1 className="luxe-title mt-2 text-[30px] text-ink sm:text-[38px]">
             {greeting()}
-            {profile.name ? `, ${profile.name}` : ''}.
+            {profile.name ? `, ${profile.name}` : ''}.{' '}
+            <em>Bon appétit.</em>
           </h1>
-          <p className="mt-1 text-[13.5px] text-muted">
+          <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-muted">
             {todayMeals.length > 0
               ? `${todayMeals.length} meal${todayMeals.length > 1 ? 's' : ''} logged today — here's where you stand.`
               : 'Scan your first meal to start seeing your nutrition add up.'}
@@ -104,13 +105,19 @@ export default function Dashboard() {
                 Detection runs on-device with a pre-trained object detection model.
               </p>
             </div>
-            <div className="relative min-h-[200px] bg-sand">
+            <div className="relative min-h-[200px] overflow-hidden bg-sand">
               <img
                 src="/images/hero.jpg"
                 alt="A bowl of quinoa salad with avocado on a light table"
-                className="absolute inset-0 h-full w-full object-cover"
+                className="absolute inset-0 h-full w-full object-cover will-change-transform"
+                data-parallax="4"
                 loading="lazy"
               />
+              <span className="pointer-events-none absolute inset-3 rounded-xl border border-white/45" />
+              <span className="luxe-corner luxe-corner-tl" aria-hidden="true" />
+              <span className="luxe-corner luxe-corner-tr" aria-hidden="true" />
+              <span className="luxe-corner luxe-corner-bl" aria-hidden="true" />
+              <span className="luxe-corner luxe-corner-br" aria-hidden="true" />
               <div className="absolute bottom-3 left-3 rounded-lg bg-cream/90 px-2.5 py-1.5 text-[10.5px] font-semibold text-ink backdrop-blur">
                 Portions are estimates — adjust any time
               </div>
@@ -132,7 +139,10 @@ export default function Dashboard() {
           />
           <div className="mt-4 flex flex-col items-center">
             <Ring value={todayTotals.kcal} max={targets.kcal} size={158} stroke={12}>
-              <span className="font-display text-[28px] font-extrabold leading-none text-ink">
+              <span
+                className="font-luxe text-[36px] font-semibold leading-none text-ink"
+                data-count-to={Math.round(todayTotals.kcal)}
+              >
                 {Math.round(todayTotals.kcal)}
               </span>
               <span className="mt-1 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">

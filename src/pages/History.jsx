@@ -7,6 +7,7 @@ import MealCard, { MEAL_TYPES, MealThumb } from '../components/MealCard.jsx'
 import { MacroBar } from '../components/NutritionPanel.jsx'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Modal, SectionHeading } from '../components/ui.jsx'
 import { sumNutrition } from '../lib/nutrition.js'
+import { ingredientsFor, withIngredients } from '../lib/ingredients.js'
 import { cx, dateKey, formatDay, formatTime, lastNDays, uid } from '../lib/utils.js'
 import { useApp } from '../store/AppContext.jsx'
 
@@ -61,7 +62,7 @@ export default function HistoryPage() {
     updateMeal(draft.id, {
       name: draft.name.trim() || 'Meal',
       mealType: draft.mealType,
-      items: draft.items,
+      items: draft.items.map(withIngredients),
     })
     setDraft(null)
   }
@@ -71,7 +72,7 @@ export default function HistoryPage() {
       ...prev,
       items: [
         ...prev.items,
-        {
+        withIngredients({
           id: uid(),
           foodId: food.id,
           name: food.name,
@@ -81,7 +82,7 @@ export default function HistoryPage() {
           per100: food.per100,
           confidence: null,
           source: 'manual',
-        },
+        }),
       ],
     }))
     setAddOpen(false)
@@ -90,13 +91,13 @@ export default function HistoryPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="label">Meal history</p>
-          <h1 className="mt-1 text-[26px] font-extrabold leading-tight text-ink sm:text-[30px]">
-            {meals.length} meal{meals.length === 1 ? '' : 's'} saved
+        <div className="min-w-0">
+          <p className="luxe-eyebrow">The archive</p>
+          <h1 className="luxe-title mt-2 text-[30px] text-ink sm:text-[38px]">
+            {meals.length} meal{meals.length === 1 ? '' : 's'} <em>saved</em>
           </h1>
-          <p className="mt-1 text-[13.5px] text-muted">
-            Every analysis you save, with the original photo, detected foods and totals.
+          <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-muted">
+            Every analysis you save, with the original photo, detected foods, ingredients and totals.
           </p>
         </div>
         <Link to="/scan">
@@ -215,7 +216,7 @@ export default function HistoryPage() {
                   {dayMeals.map((meal) => {
                     const totals = sumNutrition(meal.items)
                     return (
-                      <Card key={meal.id} className="p-3.5 transition hover:shadow-lift">
+                      <Card key={meal.id} className="border-l-2 border-l-gilt/40 p-3.5 transition hover:shadow-lift">
                         <div className="flex items-start gap-3.5">
                           <button onClick={() => openMeal(meal)} className="shrink-0 focus-ring rounded-xl">
                             <MealThumb meal={meal} size={64} />
@@ -338,20 +339,29 @@ export default function HistoryPage() {
 
             <div className="space-y-2.5">
               {draft.items.map((item) => (
-                <FoodItemEditor
-                  key={item.id}
-                  item={item}
-                  units={profile.units}
-                  onChange={(next) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      items: prev.items.map((i) => (i.id === next.id ? next : i)),
-                    }))
-                  }
-                  onRemove={() =>
-                    setDraft((prev) => ({ ...prev, items: prev.items.filter((i) => i.id !== item.id) }))
-                  }
-                />
+                <div key={item.id}>
+                  <FoodItemEditor
+                    item={item}
+                    units={profile.units}
+                    onChange={(next) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        items: prev.items.map((i) => (i.id === next.id ? next : i)),
+                      }))
+                    }
+                    onRemove={() =>
+                      setDraft((prev) => ({ ...prev, items: prev.items.filter((i) => i.id !== item.id) }))
+                    }
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 pl-1">
+                    {ingredientsFor(item.foodId, item.grams, item.name).map((ingredient) => (
+                      <span key={ingredient.name} className="luxe-chip">
+                        {ingredient.name}
+                        <span>{ingredient.grams} g</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
               ))}
               <Button variant="secondary" size="sm" onClick={() => setAddOpen(true)}>
                 <Plus size={14} /> Add food item

@@ -1,20 +1,29 @@
 import { FOOD_BY_ID } from '../data/foods.js'
+import { CLASS_TO_FOOD } from '../data/dishModel.js'
 import { clamp, round } from './utils.js'
+import { cropFromImage, loadFoodModel, predictFood } from './foodClassifier.js'
 
 /**
  * Detection module.
  *
- * Runs a real, pre-trained object detector (TensorFlow.js COCO-SSD, a
- * Single Shot Detector on MobileNet) fully in the browser. It returns actual
- * model output for the pixels it is given — no random or mock results.
+ * Two real, on-device models run on the captured pixels:
  *
- * The COCO taxonomy only contains a limited set of foods, so anything the model
- * recognises outside our nutrition catalogue is surfaced as "not in the
- * nutrition database" and the user can add the correct food manually.
+ * 1. NutriVision's food classifier — a MobileNet-V2 encoder plus a head trained
+ *    in this project on 8,176 Food-101 photographs (73 dish classes). It names
+ *    the dish in the frame and is the primary source of results.
+ * 2. COCO-SSD — a general object detector used to locate food items and to
+ *    recognise fresh produce (banana, apple, orange, broccoli, carrot) that the
+ *    dish classifier does not cover.
+ *
+ * Every number shown comes from those models plus the local nutrition table.
+ * Nothing is randomised, and anything the models do not recognise is reported
+ * as unrecognised instead of being guessed.
  */
 
 let modelPromise = null
 let modelReady = false
+let modelError = null
+let availability = { classifier: false, detector: false }
 
 // TensorFlow.js is loaded on demand so it never blocks the first paint of the app.
 let librariesPromise = null
@@ -34,20 +43,47 @@ export function isModelReady() {
   return modelReady
 }
 
+export function detectorError() {
+  return modelError
+}
+
+/** Load the object detector (used for localisation and fresh produce). */
 export function loadDetector() {
   if (!modelPromise) {
     modelPromise = loadLibraries()
       .then(([, cocoSsd]) => cocoSsd.load({ base: 'lite_mobilenet_v2' }))
-      .then((model) => {
-        modelReady = true
-        return model
-      })
+      .then((model) => model)
       .catch((error) => {
         modelPromise = null
         throw error
       })
   }
   return modelPromise
+}
+
+/**
+ * Load everything the scanner needs. The dish classifier is required; the
+ * object detector only adds bounding boxes, so its failure is not fatal.
+ */
+export async function loadDetectionModels() {
+  const [classifier, detector] = await Promise.allSettled([loadFoodModel(), loadDetector()])
+  availability = {
+    classifier: classifier.status === 'fulfilled',
+    detector: detector.status === 'fulfilled',
+  }
+  if (!availability.classifier && !availability.detector) {
+    modelReady = false
+    modelError = classifier.reason || detector.reason
+    throw modelError
+  }
+  modelReady = true
+  modelError = null
+  return { classifier: classifier.value || null, detector: detector.value || null }
+}
+
+/** Which of the two models are usable right now. */
+export function detectionAvailability() {
+  return availability
 }
 
 /** COCO class name -> id in our local nutrition dataset. */
@@ -62,18 +98,9 @@ export const COCO_TO_FOOD = {
   donut: 'donut',
   cake: 'cake',
   'hot dog': 'hot dog',
-  'potted plant': null,
-  bowl: null,
-  cup: null,
-  fork: null,
-  knife: null,
-  spoon: null,
-  'wine glass': null,
-  bottle: null,
-  'dining table': null,
 }
 
-/** Non-food classes we simply ignore. */
+/** Non-food and packaging classes that carry no nutrition information. */
 const IGNORED = new Set([
   'person',
   'chair',
@@ -91,49 +118,170 @@ const IGNORED = new Set([
   'clock',
   'keyboard',
   'mouse',
+  'potted plant',
+  'bowl',
+  'cup',
+  'fork',
+  'knife',
+  'spoon',
+  'wine glass',
+  'bottle',
+  'dining table',
 ])
 
 const MIN_SCORE = 0.4
+// Whole-frame classification thresholds. The head's held-out top-1 accuracy is
+// in the high 80s, so a low floor still yields usable suggestions; anything
+// below it is reported as "not recognised" rather than guessed.
+const WHOLE_MIN = 0.12
+const EXTRA_MIN = 0.2
+const EXTRA_RELATIVE = 0.6
+
+const PRODUCE_CLASSES = ['banana', 'apple', 'orange', 'broccoli', 'carrot']
+const PRODUCE_FOOD_IDS = PRODUCE_CLASSES.map((c) => COCO_TO_FOOD[c])
+
+/** Every dish class the trained model can name, as display names. */
+export const RECOGNISABLE_DISHES = [...new Set(Object.values(CLASS_TO_FOOD))]
+  .map((id) => FOOD_BY_ID[id]?.name)
+  .filter(Boolean)
+  .sort((a, b) => a.localeCompare(b))
 
 /**
- * Run detection on an image/canvas/video element.
- * @returns {Promise<{detections: Array, width: number, height: number}>}
+ * Run recognition on an image/canvas/video element.
+ * @returns {Promise<{detections: Array, width: number, height: number, recognition: object|null}>}
  */
 export async function detectFood(image, { threshold = MIN_SCORE } = {}) {
-  const model = await loadDetector()
   const width = image.videoWidth || image.naturalWidth || image.width
   const height = image.videoHeight || image.naturalHeight || image.height
-  const predictions = await model.detect(image, 20, threshold)
 
-  const detections = predictions
-    .filter((p) => !IGNORED.has(p.class))
-    .map((p) => {
-      const foodId = COCO_TO_FOOD[p.class] ?? null
-      const food = foodId ? FOOD_BY_ID[foodId] : null
-      return {
-        id: `${p.class}-${Math.round(p.bbox[0])}-${Math.round(p.bbox[1])}`,
-        label: p.class,
-        confidence: round(p.score * 100, 0),
-        bbox: p.bbox.map((n) => Math.round(n)),
-        foodId,
-        supported: Boolean(food),
+  const { detector, classifier } = await loadDetectionModels()
+
+  let predictions = []
+  if (classifier) {
+    try {
+      predictions = await predictFood(image, { topK: 6 })
+    } catch (error) {
+      predictions = []
+    }
+  }
+
+  const detections = []
+  const covered = new Set()
+
+  // 1. Bounding boxes from COCO-SSD, refined by the dish classifier on the crop.
+  if (detector) {
+    let found = []
+    try {
+      found = await detector.detect(image, 20, threshold)
+    } catch {
+      found = []
+    }
+    for (const p of found) {
+      if (IGNORED.has(p.class)) continue
+      const bbox = p.bbox.map((n) => Math.round(n))
+      let foodId = COCO_TO_FOOD[p.class] ?? null
+      let label = foodId ? FOOD_BY_ID[foodId]?.name || p.class : p.class
+      let confidence = round(p.score * 100, 0)
+      let refinedBy = null
+
+      if (foodId && classifier) {
+        try {
+          const cropTop = (await predictFood(cropFromImage(image, p.bbox), { topK: 1 }))[0]
+          const cropFood = cropTop?.foodId ? FOOD_BY_ID[cropTop.foodId] : null
+          if (cropFood && cropTop.probability >= 0.45) {
+            foodId = cropFood.id
+            label = cropFood.name
+            confidence = round(cropTop.probability * 100, 0)
+            refinedBy = 'classifier'
+          }
+        } catch {
+          // keep the COCO label when the crop cannot be classified
+        }
       }
-    })
-    .sort((a, b) => b.confidence - a.confidence)
 
-  return { detections, width, height }
+      const food = foodId ? FOOD_BY_ID[foodId] : null
+      if (food) covered.add(food.id)
+      detections.push({
+        id: `${p.class}-${bbox[0]}-${bbox[1]}`,
+        label,
+        confidence,
+        bbox,
+        foodId: food ? food.id : null,
+        supported: Boolean(food),
+        source: refinedBy ?? 'coco-ssd',
+      })
+    }
+  }
+
+  // 2. The trained dish classifier on the whole frame.
+  const top = predictions[0]
+  if (top && top.foodId && top.probability >= WHOLE_MIN) {
+    const food = FOOD_BY_ID[top.foodId]
+    if (food && !covered.has(food.id)) {
+      covered.add(food.id)
+      detections.push({
+        id: `dish-${top.label}`,
+        label: food.name,
+        confidence: round(top.probability * 100, 0),
+        bbox: null,
+        foodId: food.id,
+        supported: true,
+        source: 'food-classifier',
+      })
+      for (const extra of predictions.slice(1, 3)) {
+        if (extra.probability < EXTRA_MIN || extra.probability < top.probability * EXTRA_RELATIVE) continue
+        const extraFood = extra.foodId ? FOOD_BY_ID[extra.foodId] : null
+        if (!extraFood || covered.has(extraFood.id)) continue
+        covered.add(extraFood.id)
+        detections.push({
+          id: `dish-${extra.label}`,
+          label: extraFood.name,
+          confidence: round(extra.probability * 100, 0),
+          bbox: null,
+          foodId: extraFood.id,
+          supported: true,
+          source: 'food-classifier',
+        })
+      }
+    }
+  }
+
+  detections.sort((a, b) => b.confidence - a.confidence)
+
+  return {
+    detections,
+    width,
+    height,
+    recognition: top
+      ? {
+          label: top.label,
+          name: top.name,
+          probability: top.probability,
+          suggestions: predictions.slice(0, 3),
+        }
+      : null,
+  }
 }
 
 /**
- * Portion estimation from a single 2D bounding box.
+ * Portion estimation.
  *
  * Webcam images have no depth or scale reference, so this is deliberately a
- * coarse heuristic: the box area relative to the frame is compared with the
- * area a typical portion of that food occupies, and the result is expressed as
- * a weight range rather than a precise number. Users can always adjust it.
+ * coarse heuristic. When the model localised the food, the box area relative to
+ * the frame is compared with the area a typical portion occupies; for a dish
+ * named from the whole frame there is no box, so the dish's typical serving is
+ * used unchanged. Users can always adjust the weight.
  */
 export function estimatePortion({ bbox, imageWidth, imageHeight, food }) {
-  if (!food || !bbox) return { grams: 0, low: 0, high: 0, method: 'none' }
+  if (!food) return { grams: 0, low: 0, high: 0, method: 'none' }
+  if (!bbox) {
+    return {
+      grams: food.serving,
+      low: Math.round(food.serving * 0.7),
+      high: Math.round(food.serving * 1.4),
+      method: 'typical-serving',
+    }
+  }
   const [x, y, w, h] = bbox
   const frameArea = Math.max(1, imageWidth * imageHeight)
   const areaFraction = clamp((w * h) / frameArea, 0.01, 0.95)

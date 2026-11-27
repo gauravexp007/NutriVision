@@ -16,14 +16,32 @@ import {
 } from 'lucide-react'
 import DetectionOverlay from '../components/DetectionOverlay.jsx'
 import FoodSearchDialog from '../components/FoodSearchDialog.jsx'
-import { Badge, Button, Card, Disclaimer, InfoHint, SectionHeading, Skeleton } from '../components/ui.jsx'
+import {
+  Badge,
+  Button,
+  Card,
+  Disclaimer,
+  InfoHint,
+  LuxeFrame,
+  LuxeHeading,
+  SectionHeading,
+  Skeleton,
+} from '../components/ui.jsx'
 import { FOOD_BY_ID, FOODS } from '../data/foods.js'
-import { detectFood, estimatePortion, loadDetector } from '../lib/detection.js'
+import {
+  RECOGNISABLE_DISHES,
+  detectFood,
+  detectionAvailability,
+  estimatePortion,
+  loadDetectionModels,
+} from '../lib/detection.js'
+import { foodModelInfo } from '../lib/foodClassifier.js'
+import { previewIngredients, withIngredients } from '../lib/ingredients.js'
 import { MAX_FILE_MB, compressImage, fileToImage, validateImageFile } from '../lib/image.js'
 import { round, uid } from '../lib/utils.js'
 import { useApp } from '../store/AppContext.jsx'
 
-const SUPPORTED_CLASSES = ['apple', 'banana', 'orange', 'broccoli', 'carrot', 'sandwich', 'pizza', 'donut', 'cake', 'hot dog']
+const PRODUCE = ['Banana', 'Apple', 'Orange', 'Broccoli', 'Carrot']
 
 function cameraErrorMessage(err) {
   const name = err?.name || ''
@@ -57,6 +75,9 @@ export default function Scanner() {
   const [detecting, setDetecting] = useState(false)
   const [modelState, setModelState] = useState('loading')
   const [modelError, setModelError] = useState('')
+  const [modelInfo, setModelInfo] = useState(null)
+  const [available, setAvailable] = useState(null)
+  const [recognition, setRecognition] = useState(null)
   const [dragging, setDragging] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [manualOpen, setManualOpen] = useState(false)
@@ -70,22 +91,24 @@ export default function Scanner() {
     if (videoRef.current) videoRef.current.srcObject = null
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    loadDetector()
+  const startModels = useCallback(() => {
+    setModelState('loading')
+    setModelError('')
+    return loadDetectionModels()
       .then(() => {
-        if (!cancelled) setModelState('ready')
+        setModelInfo(foodModelInfo())
+        setAvailable(detectionAvailability())
+        setModelState('ready')
       })
       .catch((err) => {
-        if (!cancelled) {
-          setModelState('error')
-          setModelError(err?.message || 'The detection model could not be loaded.')
-        }
+        setModelState('error')
+        setModelError(err?.message || 'The food model could not be loaded.')
       })
-    return () => {
-      cancelled = true
-    }
   }, [])
+
+  useEffect(() => {
+    startModels()
+  }, [startModels])
 
   useEffect(() => () => releaseStream(), [releaseStream])
 
@@ -133,6 +156,7 @@ export default function Scanner() {
   const resetCapture = () => {
     setCaptured(null)
     setDetections([])
+    setRecognition(null)
     setDetectError('')
     setManualItems([])
     frameRef.current = null
@@ -193,9 +217,11 @@ export default function Scanner() {
     setDetecting(true)
     setDetectError('')
     setDetections([])
+    setRecognition(null)
     try {
-      const { detections: found, width, height } = await detectFood(frameRef.current)
+      const { detections: found, recognition: guess } = await detectFood(frameRef.current)
       setDetections(found)
+      setRecognition(guess)
     } catch (err) {
       setDetectError(
         err?.message?.includes('fetch') || err?.message?.includes('Failed')
@@ -223,19 +249,21 @@ export default function Scanner() {
           imageHeight: captured.height,
           food,
         })
-        items.push({
-          id: uid(),
-          foodId: food.id,
-          name: food.name,
-          category: food.category,
-          emoji: food.emoji,
-          grams: estimate.grams,
-          per100: food.per100,
-          confidence: det.confidence,
-          source: 'detected',
-          bbox: det.bbox,
-          estimate,
-        })
+        items.push(
+          withIngredients({
+            id: uid(),
+            foodId: food.id,
+            name: food.name,
+            category: food.category,
+            emoji: food.emoji,
+            grams: estimate.grams,
+            per100: food.per100,
+            confidence: det.confidence,
+            source: 'detected',
+            bbox: det.bbox,
+            estimate,
+          }),
+        )
       } else {
         unmatched.push(det)
       }
@@ -251,7 +279,8 @@ export default function Scanner() {
       items,
       unmatched,
       source: mode === 'camera' ? 'camera' : 'upload',
-      model: 'COCO-SSD (MobileNet V2)',
+      model: 'Trained food classifier + COCO-SSD',
+      recognition,
     })
     navigate('/results')
   }
@@ -261,7 +290,7 @@ export default function Scanner() {
       if (prev.some((i) => i.foodId === food.id)) return prev
       return [
         ...prev,
-        {
+        withIngredients({
           id: uid(),
           foodId: food.id,
           name: food.name,
@@ -271,31 +300,28 @@ export default function Scanner() {
           per100: food.per100,
           confidence: null,
           source: 'manual',
-        },
+        }),
       ]
     })
     setManualOpen(false)
   }
 
   const supportedCount = detections.filter((d) => d.supported).length
+  const ingredientPreview = previewIngredients(detections, manualItems)
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="label">Food scanner</p>
-          <h1 className="mt-1 text-[26px] font-extrabold leading-tight text-ink sm:text-[30px]">
-            Scan a meal
-          </h1>
-          <p className="mt-1 max-w-xl text-[13.5px] text-muted">
-            Use your camera or upload a photo. Detection runs in your browser — nothing is uploaded to a
-            server, and no results are invented.
-          </p>
-        </div>
+        <LuxeHeading
+          eyebrow="The food atelier"
+          title="Scan a plate"
+          accent="in fine detail"
+          subtitle="Use your camera or upload a photo. Detection runs in your browser — nothing is uploaded to a server, and no result is invented."
+        />
         <div className="flex items-center gap-2">
           <ModelBadge state={modelState} />
           <Badge tone="outline">
-            <Sparkles size={11} /> CC0 COCO-SSD weights
+            <Sparkles size={11} /> On-device food model
           </Badge>
         </div>
       </div>
@@ -336,7 +362,8 @@ export default function Scanner() {
           </div>
 
           {/* Stage */}
-          <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-[#101613]">
+          <LuxeFrame className="mt-4">
+            <div className="luxe-plate">
             {captured ? (
               <div className="p-2">
                 <DetectionOverlay
@@ -430,7 +457,8 @@ export default function Scanner() {
                 />
               </div>
             )}
-          </div>
+            </div>
+          </LuxeFrame>
 
           {/* Camera error */}
           {cameraError ? (
@@ -465,6 +493,33 @@ export default function Scanner() {
               <ShieldAlert size={15} className="mt-0.5 shrink-0" />
               <p>{uploadError}</p>
             </div>
+          ) : null}
+
+          {modelState === 'error' ? (
+            <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#E7C7C1] bg-[#FCF1EF] px-3.5 py-3">
+              <ShieldAlert size={15} className="mt-0.5 shrink-0 text-[#A33A2B]" />
+              <div className="text-[12px] leading-relaxed text-[#7E3225]">
+                <p className="font-bold">Food model unavailable</p>
+                <p>{modelError}</p>
+                <p className="mt-1">
+                  The model files are downloaded once and then reused. Check your connection, then load them
+                  again.
+                </p>
+                <button
+                  onClick={startModels}
+                  className="mt-2 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#7E3225] shadow-sm"
+                >
+                  Try loading again
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {modelState === 'ready' && available && !available.classifier ? (
+            <p className="mt-3 rounded-xl border border-[#E6D6AE] bg-[#FBF6E7] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[#7E5F1C]">
+              The dish classifier could not be loaded, so only fresh produce found by COCO-SSD can be
+              recognised right now. Add other foods manually, or reload the page to try again.
+            </p>
           ) : null}
 
           {detectError ? (
@@ -521,7 +576,7 @@ export default function Scanner() {
           {detecting ? (
             <div className="mt-4 space-y-2">
               <div className="flex items-center gap-2 text-[12px] font-semibold text-moss">
-                <Loader2 size={13} className="animate-spin" /> Running object detection on your image…
+                <Loader2 size={13} className="animate-spin" /> Recognising the food in your image…
               </div>
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-3/4" />
@@ -568,9 +623,37 @@ export default function Scanner() {
                   </span>
                 ))}
               </div>
+              {ingredientPreview.length ? (
+                <div className="mt-3 border-t border-giltSoft/70 pt-2.5">
+                  <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">
+                    Ingredients on the plate
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {ingredientPreview.map((name) => (
+                      <span key={name} className="luxe-chip">
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[10px] leading-relaxed text-muted">
+                    From the reference preparation of each recognised dish.
+                  </p>
+                </div>
+              ) : null}
               <Button className="mt-3" size="sm" onClick={() => reviewResults(manualItems)}>
                 Review nutrition <Sparkles size={14} />
               </Button>
+            </div>
+          ) : null}
+
+          {!detecting && !detections.length && recognition && !manualItems.length ? (
+            <div className="mt-4 rounded-xl border border-[#E6D6AE] bg-[#FBF6E7] px-3.5 py-3">
+              <p className="text-[12px] font-bold text-[#7E5F1C]">No confident match</p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-[#7E5F1C]">
+                The closest class was &ldquo;{recognition.name}&rdquo; at{' '}
+                {Math.round(recognition.probability * 100)}% confidence, which is below the 12% floor for
+                reporting a result. Add the food manually rather than relying on a guess.
+              </p>
             </div>
           ) : null}
         </Card>
@@ -585,9 +668,11 @@ export default function Scanner() {
             <ol className="mt-3 space-y-3">
               {[
                 ['Frame capture', 'Your camera frame or uploaded image is drawn to a canvas in the browser.'],
-                ['Object detection', 'COCO-SSD finds objects and returns boxes, labels and confidence scores.'],
-                ['Label mapping', 'Labels are mapped onto the local nutrition reference table.'],
-                ['Portion estimate', 'Box area relative to the frame gives a rough weight range.'],
+                ['Food classification', 'A MobileNet-V2 encoder plus a head trained on 8,176 Food-101 photos names the dish and returns a probability for each candidate class.'],
+                ['Object detection', 'COCO-SSD adds bounding boxes and recognises fresh produce the dish model does not cover.'],
+                ['Ingredient composition', 'The named dish is expanded into the ingredients of its standard preparation, with the allergens those ingredients imply.'],
+                ['Nutrition lookup', 'The recognised dish is mapped to its per-100 g record in the local nutrition table.'],
+                ['Portion estimate', 'A named dish starts from its typical serving; a bounding box start from its area relative to the frame.'],
               ].map(([title, body], i) => (
                 <li key={title} className="flex gap-2.5">
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-limeSoft text-[10px] font-extrabold text-forest">
@@ -602,15 +687,28 @@ export default function Scanner() {
             </ol>
             <div className="mt-4 rounded-xl bg-sand/60 px-3 py-2.5">
               <p className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
-                Foods the model can name <InfoHint label="COCO-SSD is trained on 80 everyday object classes, only ten of which are foods. Everything else must be added manually." />
+                Dishes the model can name{' '}
+                <InfoHint
+                  label={
+                    modelInfo
+                      ? `Trained here on ${modelInfo.trainSamples.toLocaleString()} Food-101 photographs across ${modelInfo.classes.length} dish classes. Held-out accuracy: ${Math.round(modelInfo.valTop1 * 100)}% top-1, ${Math.round(modelInfo.valTop3 * 100)}% top-3 over ${modelInfo.valSamples.toLocaleString()} unseen photos.`
+                      : 'A MobileNet-V2 encoder with a classifier head trained on Food-101 photographs.'
+                  }
+                />
               </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                {SUPPORTED_CLASSES.join(', ')}
-              </p>
+              <div className="mt-1 max-h-36 overflow-y-auto pr-1" data-lenis-prevent>
+                <p className="text-[11px] leading-relaxed text-muted">{RECOGNISABLE_DISHES.join(', ')}</p>
+              </div>
               <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
-                Rice, pasta, curries and mixed dishes usually aren&rsquo;t detected. Add them with{' '}
-                <strong>Add item manually</strong> — that is expected, not a failure.
+                COCO-SSD adds fresh produce: {PRODUCE.join(', ')}. Anything else can be added with{' '}
+                <strong>Add item manually</strong>.
               </p>
+              {modelInfo ? (
+                <p className="mt-1.5 text-[10.5px] font-semibold text-moss">
+                  {modelInfo.classes.length} dish classes · {Math.round(modelInfo.valTop1 * 100)}% top-1 on{' '}
+                  {modelInfo.valSamples.toLocaleString()} held-out photos
+                </p>
+              ) : null}
             </div>
           </Card>
 
@@ -634,7 +732,9 @@ export default function Scanner() {
                     }
                     if (captured) {
                       setManualItems((prev) =>
-                        prev.some((i) => i.foodId === food.id) ? prev : [...prev, item],
+                        prev.some((i) => i.foodId === food.id)
+                          ? prev
+                          : [...prev, withIngredients(item)],
                       )
                     } else {
                       setPendingScan({
@@ -684,7 +784,7 @@ export default function Scanner() {
               height: 1,
               detections: [],
               items: [
-                {
+                withIngredients({
                   id: uid(),
                   foodId: food.id,
                   name: food.name,
@@ -694,7 +794,7 @@ export default function Scanner() {
                   per100: food.per100,
                   confidence: null,
                   source: 'manual',
-                },
+                }),
               ],
               unmatched: [],
               source: 'manual',
@@ -713,20 +813,20 @@ function ModelBadge({ state }) {
   if (state === 'ready') {
     return (
       <Badge tone="green">
-        <span className="h-1.5 w-1.5 rounded-full bg-moss" /> Detector ready
+        <span className="h-1.5 w-1.5 rounded-full bg-moss" /> Food model ready
       </Badge>
     )
   }
   if (state === 'error') {
     return (
       <Badge tone="danger">
-        <ShieldAlert size={11} /> Detector offline
+        <ShieldAlert size={11} /> Model offline
       </Badge>
     )
   }
   return (
     <Badge tone="outline">
-      <Loader2 size={11} className="animate-spin" /> Loading detector…
+      <Loader2 size={11} className="animate-spin" /> Loading food model…
     </Badge>
   )
 }

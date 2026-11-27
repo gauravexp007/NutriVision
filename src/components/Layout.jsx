@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useLenis } from 'lenis/react'
 import {
@@ -12,6 +12,7 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react'
+import { ScrollTrigger, usePageMotion } from '../lib/animate.js'
 import { cx } from '../lib/utils.js'
 import { useApp } from '../store/AppContext.jsx'
 import { useAuth } from '../store/AuthContext.jsx'
@@ -47,6 +48,17 @@ export default function Layout({ children }) {
   const location = useLocation()
   const lenis = useLenis()
   const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const pageRef = useRef(null)
+  usePageMotion(pageRef, [location.pathname])
+
+  // Lenis drives the document scroll itself, so GSAP's ScrollTrigger needs a
+  // nudge on every frame it moves or scroll animations lag behind by a frame.
+  useEffect(() => {
+    if (!lenis) return undefined
+    const sync = () => ScrollTrigger.update()
+    lenis.on('scroll', sync)
+    return () => lenis.off('scroll', sync)
+  }, [lenis])
 
   // Each route starts at the top, jumping rather than animating so the new
   // page doesn't slide in from halfway down.
@@ -157,7 +169,7 @@ export default function Layout({ children }) {
 
       <main className="lg:pl-[252px]">
         <div className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-16 lg:pt-9">
-          <div key={location.pathname} className="animate-fade-up">
+          <div key={location.pathname} ref={pageRef}>
             {children}
           </div>
         </div>

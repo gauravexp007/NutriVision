@@ -14,10 +14,15 @@ export default {
         lime: '#BEEB7A',
         limeSoft: '#E8F6CF',
         clay: '#C4703F',
+        gilt: '#A9854F',
+        giltSoft: '#EADFC8',
+        parchment: '#FBF7EE',
+        noir: '#101713',
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
         display: ['Manrope', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        luxe: ['"Cormorant Garamond"', 'Georgia', '"Times New Roman"', 'serif'],
       },
       boxShadow: {
         card: '0 1px 2px rgba(30, 36, 33, 0.04), 0 8px 24px -16px rgba(30, 36, 33, 0.18)',
