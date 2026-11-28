@@ -99,22 +99,3 @@ export function withIngredients(item) {
   }
 }
 
-/**
- * Ingredient names visible in a set of detections, for the scanner's live
- * preview. Derived from the recognised food ids only.
- */
-export function previewIngredients(detections = [], manualItems = []) {
-  const ids = new Set()
-  for (const det of detections) {
-    if (det?.supported && det.foodId) ids.add(det.foodId)
-  }
-  for (const item of manualItems) if (item?.foodId) ids.add(item.foodId)
-  const names = new Map()
-  for (const id of ids) {
-    for (const [name] of DISH_INGREDIENTS[id] || []) {
-      const key = name.toLowerCase()
-      names.set(key, names.get(key) || name)
-    }
-  }
-  return [...names.values()]
-}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Camera,
@@ -36,12 +36,52 @@ import {
   loadDetectionModels,
 } from '../lib/detection.js'
 import { foodModelInfo } from '../lib/foodClassifier.js'
-import { previewIngredients, withIngredients } from '../lib/ingredients.js'
+import { ingredientsForItems, withIngredients } from '../lib/ingredients.js'
 import { MAX_FILE_MB, compressImage, fileToImage, validateImageFile } from '../lib/image.js'
 import { round, uid } from '../lib/utils.js'
 import { useApp } from '../store/AppContext.jsx'
 
 const PRODUCE = ['Banana', 'Apple', 'Orange', 'Broccoli', 'Carrot']
+const OZ_GRAMS = 28.3495
+const GRAM_PRESETS = [100, 200, 300, 450]
+const OZ_PRESETS = [4, 7, 10, 16]
+
+/**
+ * Portion every recognised dish from the weight the user typed for the plate.
+ * The weight is shared out in proportion to each dish's own heuristic estimate,
+ * so a plate holding rice and curry does not give both the full weight. With no
+ * weight typed the heuristic estimates are kept unchanged.
+ */
+function portionsForDetections({ detections, captured, plateGrams }) {
+  const map = new Map()
+  for (const det of detections) {
+    const food = det.foodId ? FOOD_BY_ID[det.foodId] : null
+    if (!food) continue
+    const estimate = estimatePortion({
+      bbox: det.bbox,
+      imageWidth: captured?.width || 1,
+      imageHeight: captured?.height || 1,
+      food,
+    })
+    map.set(det.id, { food, estimate, grams: estimate.grams })
+  }
+  const entries = [...map.values()]
+  if (plateGrams && entries.length) {
+    const heuristicTotal = entries.reduce((sum, entry) => sum + entry.grams, 0) || entries.length
+    for (const entry of entries) {
+      const share = entries.length === 1 ? 1 : entry.grams / heuristicTotal
+      const grams = Math.max(5, Math.round((plateGrams * share) / 5) * 5)
+      entry.grams = grams
+      entry.estimate = {
+        grams,
+        low: Math.round(grams * 0.9),
+        high: Math.round(grams * 1.15),
+        method: 'user-weight',
+      }
+    }
+  }
+  return map
+}
 
 function cameraErrorMessage(err) {
   const name = err?.name || ''
@@ -59,7 +99,7 @@ function cameraErrorMessage(err) {
 
 export default function Scanner() {
   const navigate = useNavigate()
-  const { setPendingScan } = useApp()
+  const { setPendingScan, profile } = useApp()
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -82,6 +122,16 @@ export default function Scanner() {
   const [uploadError, setUploadError] = useState('')
   const [manualOpen, setManualOpen] = useState(false)
   const [manualItems, setManualItems] = useState([])
+  const [weightInput, setWeightInput] = useState('')
+
+  const useOz = profile?.units === 'oz'
+  const presets = useOz ? OZ_PRESETS : GRAM_PRESETS
+  const enteredGrams = useMemo(() => {
+    const value = Number(weightInput)
+    if (!Number.isFinite(value) || value <= 0) return null
+    return Math.round(useOz ? value * OZ_GRAMS : value)
+  }, [weightInput, useOz])
+  const enteredLabel = weightInput ? `${weightInput} ${useOz ? 'oz' : 'g'}` : ''
 
   const releaseStream = useCallback(() => {
     if (streamRef.current) {
@@ -159,6 +209,7 @@ export default function Scanner() {
     setRecognition(null)
     setDetectError('')
     setManualItems([])
+    setWeightInput('')
     frameRef.current = null
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -237,18 +288,14 @@ export default function Scanner() {
     const seen = new Set()
     const items = []
     const unmatched = []
+    const portions = portionsForDetections({ detections, captured, plateGrams: enteredGrams })
 
     for (const det of detections) {
-      const food = det.foodId ? FOOD_BY_ID[det.foodId] : null
+      const portion = portions.get(det.id)
+      const food = portion?.food || null
       if (food) {
         if (seen.has(food.id)) continue
         seen.add(food.id)
-        const estimate = estimatePortion({
-          bbox: det.bbox,
-          imageWidth: captured.width,
-          imageHeight: captured.height,
-          food,
-        })
         items.push(
           withIngredients({
             id: uid(),
@@ -256,12 +303,12 @@ export default function Scanner() {
             name: food.name,
             category: food.category,
             emoji: food.emoji,
-            grams: estimate.grams,
+            grams: portion.grams,
             per100: food.per100,
             confidence: det.confidence,
             source: 'detected',
             bbox: det.bbox,
-            estimate,
+            estimate: portion.estimate,
           }),
         )
       } else {
@@ -281,6 +328,7 @@ export default function Scanner() {
       source: mode === 'camera' ? 'camera' : 'upload',
       model: 'Trained food classifier + COCO-SSD',
       recognition,
+      plateWeight: enteredGrams,
     })
     navigate('/results')
   }
@@ -307,7 +355,22 @@ export default function Scanner() {
   }
 
   const supportedCount = detections.filter((d) => d.supported).length
-  const ingredientPreview = previewIngredients(detections, manualItems)
+
+  // Ingredient composition of the recognised dishes, scaled to the weight typed
+  // for the plate (or to the heuristic estimates when no weight was given).
+  const portionIngredients = useMemo(() => {
+    if (!captured) return []
+    const portions = portionsForDetections({ detections, captured, plateGrams: enteredGrams })
+    const list = [...portions.values()].map((p) => ({ foodId: p.food.id, grams: p.grams, name: p.food.name }))
+    const seen = new Set(list.map((i) => i.foodId))
+    for (const item of manualItems) {
+      if (item?.foodId && !seen.has(item.foodId)) {
+        list.push({ foodId: item.foodId, grams: item.grams, name: item.name })
+        seen.add(item.foodId)
+      }
+    }
+    return ingredientsForItems(list)
+  }, [captured, detections, manualItems, enteredGrams])
 
   return (
     <div className="space-y-5">
@@ -459,6 +522,69 @@ export default function Scanner() {
             )}
             </div>
           </LuxeFrame>
+
+          {/* Plate weight */}
+          {captured ? (
+            <div className="mt-3 rounded-xl border border-line bg-white px-3.5 py-3">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <label htmlFor="plate-weight" className="label mb-1.5 block">
+                    Weight of the food in this photo
+                  </label>
+                  <div className="relative w-[168px]">
+                    <input
+                      id="plate-weight"
+                      type="number"
+                      min={1}
+                      step={useOz ? 1 : 10}
+                      inputMode="decimal"
+                      value={weightInput}
+                      onChange={(e) => setWeightInput(e.target.value)}
+                      placeholder={useOz ? 'e.g. 9' : 'e.g. 250'}
+                      className="field h-10 pr-10 text-[14px] font-semibold tabular-nums"
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11.5px] font-semibold text-muted">
+                      {useOz ? 'oz' : 'g'}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {presets.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setWeightInput(String(preset))}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold tabular-nums transition focus-ring ${
+                        Number(weightInput) === preset
+                          ? 'border-moss/50 bg-limeSoft text-forest'
+                          : 'border-line bg-white text-muted hover:border-moss/40 hover:text-ink'
+                      }`}
+                    >
+                      {preset} {useOz ? 'oz' : 'g'}
+                    </button>
+                  ))}
+                  {weightInput ? (
+                    <button
+                      type="button"
+                      onClick={() => setWeightInput('')}
+                      className="rounded-lg px-2 py-1.5 text-[11px] font-bold text-moss underline decoration-moss/30 underline-offset-2 focus-ring"
+                    >
+                      Clear
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted">
+                {enteredGrams
+                  ? detections.length
+                    ? `Each recognised dish is portioned from this ${enteredLabel} plate, and the ingredient amounts below are scaled to match.`
+                    : `Detect the food and it will be portioned from this ${enteredLabel} plate.`
+                  : detections.length
+                    ? 'No weight entered, so each dish keeps its typical serving. Add the real weight to scale the ingredients and nutrition.'
+                    : 'Type the weight you are about to eat, then detect. Leave it empty to use typical serving sizes.'}
+              </p>
+            </div>
+          ) : null}
 
           {/* Camera error */}
           {cameraError ? (
@@ -623,20 +749,22 @@ export default function Scanner() {
                   </span>
                 ))}
               </div>
-              {ingredientPreview.length ? (
+              {portionIngredients.length ? (
                 <div className="mt-3 border-t border-giltSoft/70 pt-2.5">
                   <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">
                     Ingredients on the plate
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {ingredientPreview.map((name) => (
-                      <span key={name} className="luxe-chip">
-                        {name}
+                    {portionIngredients.map((ingredient) => (
+                      <span key={ingredient.name} className="luxe-chip">
+                        {ingredient.name}
+                        <span>{ingredient.grams} g</span>
                       </span>
                     ))}
                   </div>
                   <p className="mt-1.5 text-[10px] leading-relaxed text-muted">
-                    From the reference preparation of each recognised dish.
+                    From the reference preparation of each recognised dish, scaled to{' '}
+                    {enteredGrams ? `the ${enteredLabel} plate you entered` : 'the typical serving weight'}.
                   </p>
                 </div>
               ) : null}
@@ -672,7 +800,7 @@ export default function Scanner() {
                 ['Object detection', 'COCO-SSD adds bounding boxes and recognises fresh produce the dish model does not cover.'],
                 ['Ingredient composition', 'The named dish is expanded into the ingredients of its standard preparation, with the allergens those ingredients imply.'],
                 ['Nutrition lookup', 'The recognised dish is mapped to its per-100 g record in the local nutrition table.'],
-                ['Portion estimate', 'A named dish starts from its typical serving; a bounding box start from its area relative to the frame.'],
+                ['Portion estimate', 'The weight you type for the photo sets the plate total and is shared across the recognised dishes; without it a named dish starts from its typical serving.'],
               ].map(([title, body], i) => (
                 <li key={title} className="flex gap-2.5">
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-limeSoft text-[10px] font-extrabold text-forest">
