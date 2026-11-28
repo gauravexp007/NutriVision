@@ -4,10 +4,10 @@ import { CLASS_TO_FOOD, prettyLabel } from '../data/dishModel.js'
  * NutriVision food recognition model.
  *
  * A MobileNet-V2 image encoder (pre-trained on ImageNet) feeds a classifier
- * head that was trained in this project on 8,176 labelled Food-101 photographs
- * covering 73 dish classes. The head's weights are shipped with the app in
- * /public/models/food, so recognition runs entirely on the device: the photo
- * never leaves the browser.
+ * head that was trained in this project on the full Food-101 collection
+ * (69,690 training photographs across all 101 dish classes). The head's weights
+ * are shipped with the app in /public/models/food, so recognition runs entirely
+ * on the device: the photo never leaves the browser.
  *
  * Held-out accuracy of the shipped head is reported in `meta` and shown in the
  * interface so users can see how reliable a prediction is.

@@ -9,8 +9,9 @@ import { cropFromImage, loadFoodModel, predictFood } from './foodClassifier.js'
  * Two real, on-device models run on the captured pixels:
  *
  * 1. NutriVision's food classifier — a MobileNet-V2 encoder plus a head trained
- *    in this project on 8,176 Food-101 photographs (73 dish classes). It names
- *    the dish in the frame and is the primary source of results.
+ *    in this project on the full Food-101 collection (69,690 photographs, all
+ *    101 dish classes). It names the dish in the frame and is the primary
+ *    source of results.
  * 2. COCO-SSD — a general object detector used to locate food items and to
  *    recognise fresh produce (banana, apple, orange, broccoli, carrot) that the
  *    dish classifier does not cover.

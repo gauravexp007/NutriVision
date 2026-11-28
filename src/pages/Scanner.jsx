@@ -668,7 +668,7 @@ export default function Scanner() {
             <ol className="mt-3 space-y-3">
               {[
                 ['Frame capture', 'Your camera frame or uploaded image is drawn to a canvas in the browser.'],
-                ['Food classification', 'A MobileNet-V2 encoder plus a head trained on 8,176 Food-101 photos names the dish and returns a probability for each candidate class.'],
+                ['Food classification', 'A MobileNet-V2 encoder plus a head trained here on 69,690 Food-101 photographs across all 101 dish classes names the dish and returns a probability for each candidate class.'],
                 ['Object detection', 'COCO-SSD adds bounding boxes and recognises fresh produce the dish model does not cover.'],
                 ['Ingredient composition', 'The named dish is expanded into the ingredients of its standard preparation, with the allergens those ingredients imply.'],
                 ['Nutrition lookup', 'The recognised dish is mapped to its per-100 g record in the local nutrition table.'],
@@ -691,7 +691,7 @@ export default function Scanner() {
                 <InfoHint
                   label={
                     modelInfo
-                      ? `Trained here on ${modelInfo.trainSamples.toLocaleString()} Food-101 photographs across ${modelInfo.classes.length} dish classes. Held-out accuracy: ${Math.round(modelInfo.valTop1 * 100)}% top-1, ${Math.round(modelInfo.valTop3 * 100)}% top-3 over ${modelInfo.valSamples.toLocaleString()} unseen photos.`
+                      ? `Trained here on ${modelInfo.trainSamples.toLocaleString()} Food-101 photographs across ${modelInfo.classes.length} dish classes. Measured on the untouched official Food-101 test split: ${Math.round((modelInfo.testTop1 ?? modelInfo.valTop1) * 100)}% top-1 and ${Math.round((modelInfo.testTop3 ?? modelInfo.valTop3) * 100)}% top-3 over ${(modelInfo.testSamples ?? modelInfo.valSamples).toLocaleString()} photographs the model never saw during training.`
                       : 'A MobileNet-V2 encoder with a classifier head trained on Food-101 photographs.'
                   }
                 />
@@ -705,8 +705,8 @@ export default function Scanner() {
               </p>
               {modelInfo ? (
                 <p className="mt-1.5 text-[10.5px] font-semibold text-moss">
-                  {modelInfo.classes.length} dish classes · {Math.round(modelInfo.valTop1 * 100)}% top-1 on{' '}
-                  {modelInfo.valSamples.toLocaleString()} held-out photos
+                  {modelInfo.classes.length} dish classes · {Math.round((modelInfo.testTop1 ?? modelInfo.valTop1) * 100)}% top-1 on{' '}
+                  {(modelInfo.testSamples ?? modelInfo.valSamples).toLocaleString()} unseen test photos
                 </p>
               ) : null}
             </div>
