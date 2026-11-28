@@ -154,7 +154,7 @@ export default function Dashboard() {
                 <Flame size={13} className={over ? 'text-clay' : 'text-moss'} />
                 {over ? 'Over target' : 'Remaining'}
               </span>
-              <span className="font-display text-[15px] font-extrabold text-ink">
+              <span className="font-display text-[18px] font-extrabold tabular-nums text-ink">
                 {over ? `+${Math.round(todayTotals.kcal - targets.kcal)}` : remaining} kcal
               </span>
             </div>

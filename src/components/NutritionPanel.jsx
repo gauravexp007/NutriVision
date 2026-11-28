@@ -48,10 +48,10 @@ export function NutrientGrid({ totals, units = 'g', className, columns = 3 }) {
     >
       {NUTRIENTS.map((nutrient) => (
         <div key={nutrient.key}>
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">{nutrient.short}</p>
-          <p className="mt-0.5 font-display text-[15px] font-bold text-ink">
+          <p className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted">{nutrient.short}</p>
+          <p className="mt-0.5 font-display text-[19px] font-bold text-ink">
             {totals[nutrient.key] ?? 0}
-            <span className="ml-0.5 text-[10.5px] font-semibold text-muted">
+            <span className="ml-0.5 text-[11.5px] font-semibold text-muted">
               {nutrient.key === 'kcal' ? 'kcal' : units}
             </span>
           </p>
@@ -78,11 +78,11 @@ export function TargetBars({ totals, targets, units = 'g', limitKeys = ['sugar']
         return (
           <div key={row.key}>
             <div className="mb-1.5 flex items-baseline justify-between gap-2">
-              <span className="text-[12px] font-semibold text-ink">
+              <span className="text-[13px] font-semibold text-ink">
                 {row.label}
-                {isLimit ? <span className="ml-1 text-[10px] font-medium text-muted">limit</span> : null}
+                {isLimit ? <span className="ml-1 text-[11px] font-medium text-muted">limit</span> : null}
               </span>
-              <span className="text-[11.5px] tabular-nums text-muted">
+              <span className="text-[13px] tabular-nums text-muted">
                 <span className="font-bold text-ink">{value}</span> / {target} {units}
               </span>
             </div>

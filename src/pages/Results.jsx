@@ -208,7 +208,7 @@ export default function Results() {
               ].map(([label, value]) => (
                 <div key={label}>
                   <p className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</p>
-                  <p className="font-display text-[15px] font-extrabold text-ink">{value}</p>
+                  <p className="font-display text-[18px] font-extrabold tabular-nums text-ink">{value}</p>
                 </div>
               ))}
             </div>
@@ -292,12 +292,12 @@ export default function Results() {
               <div className="flex items-end justify-between">
                 <div>
                   <p className="label">Meal total</p>
-                  <p className="font-luxe text-[34px] font-semibold leading-none text-forest">
+                  <p className="font-luxe text-[40px] font-semibold leading-none tabular-nums text-forest">
                     {totals.kcal}
-                    <span className="ml-1 text-[12px] font-bold text-muted">kcal</span>
+                    <span className="ml-1 text-[13px] font-bold text-muted">kcal</span>
                   </p>
                 </div>
-                <p className="text-right text-[11px] leading-relaxed text-muted">
+                <p className="text-right text-[12.5px] leading-relaxed text-muted">
                   {totals.protein}g protein
                   <br />
                   {totals.carbs}g carbs · {totals.fat}g fat
@@ -363,11 +363,11 @@ export default function Results() {
                 {ingredientRows.map(({ item, list, allergens }) => (
                   <div key={item.id}>
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="truncate text-[12.5px] font-bold text-ink">
+                      <p className="truncate text-[14px] font-bold text-ink">
                         <span className="mr-1">{item.emoji}</span>
                         {item.name}
                       </p>
-                      <p className="shrink-0 text-[10.5px] font-semibold text-muted">
+                      <p className="shrink-0 text-[12px] font-semibold tabular-nums text-muted">
                         {item.grams} g · {list.length} ingredient{list.length === 1 ? '' : 's'}
                       </p>
                     </div>
@@ -380,7 +380,7 @@ export default function Results() {
                       ))}
                     </div>
                     {allergens.length ? (
-                      <p className="mt-1.5 text-[10.5px] font-semibold text-clay">
+                      <p className="mt-1.5 text-[11.5px] font-semibold text-clay">
                         Contains: {allergens.join(' · ')}
                       </p>
                     ) : null}
@@ -399,14 +399,14 @@ export default function Results() {
                   </p>
                 </div>
               ) : null}
-              <p className="mt-3 text-[10px] leading-relaxed text-muted">{INGREDIENT_SOURCE_NOTE}</p>
+              <p className="mt-3 text-[11px] leading-relaxed text-muted">{INGREDIENT_SOURCE_NOTE}</p>
             </Card>
           ) : null}
 
           <Card className="p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SectionHeading title="Full breakdown" subtitle="All six tracked nutrients" />
-              <InfoHint label="Values come from generic per-100 g reference figures multiplied by the portion you set." />
+              <InfoHint label="Per-100 g figures are the published USDA FoodData Central values for that food, multiplied by the portion you set." />
             </div>
             <NutrientGrid totals={totals} units={profile.units} className="mt-4" />
           </Card>

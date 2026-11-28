@@ -50,7 +50,7 @@ export default function MealCard({ meal, onClick, action, compact = false }) {
         </p>
       </div>
       <div className="shrink-0 text-right">
-        <p className="font-display text-[15px] font-extrabold text-forest">{totals.kcal}</p>
+        <p className="font-display text-[18px] font-extrabold tabular-nums text-forest">{totals.kcal}</p>
         <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">kcal</p>
       </div>
     </div>

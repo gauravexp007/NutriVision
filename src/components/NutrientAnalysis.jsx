@@ -53,16 +53,16 @@ function Tile({ metric, value, total, target, units, period, loggedDays }) {
           </span>
         </span>
         <span
-          className="shrink-0 text-[11px] font-bold tabular-nums"
+          className="shrink-0 text-[12.5px] font-bold tabular-nums"
           style={{ color: overLimit ? '#C4703F' : '#3D7A58' }}
         >
           {percent}%
         </span>
       </div>
 
-      <p className="mt-3 font-display text-[24px] font-extrabold leading-none text-ink">
+      <p className="mt-3 font-display text-[28px] font-extrabold leading-none tabular-nums text-ink">
         {formatValue(value, unit)}
-        <span className="ml-1 text-[11px] font-semibold text-muted">{shownUnit}</span>
+        <span className="ml-1 text-[12px] font-semibold text-muted">{shownUnit}</span>
       </p>
       <p className="mt-1.5 text-[11px] text-muted">
         {period === 'today'
