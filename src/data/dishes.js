@@ -7,10 +7,15 @@
  * as eaten), per 100 g. They describe an average version of the dish, not the
  * exact plate in front of the camera — the user can always correct the portion.
  *
- * Twelve dishes have no matching USDA record and keep a hand-written culinary
- * average instead: caprese salad, croque madame, eggs benedict, fish and chips,
- * lobster roll, macarons, ramen, risotto, shrimp and grits, spaghetti
- * bolognese, spaghetti carbonara and spring rolls.
+ * Dishes with no matching USDA record keep a hand-written culinary average
+ * instead: caprese salad, croque madame, eggs benedict, fish and chips, lobster
+ * roll, macarons, ramen, risotto, shrimp and grits, spaghetti bolognese,
+ * spaghetti carbonara, spring rolls, cannoli, panna cotta, poutine, seaweed
+ * salad, takoyaki, tuna tartare and the pulled pork sandwich.
+ *
+ * Every class the food model can output now has a row here, so a confident
+ * prediction always resolves to nutrition and an ingredient list instead of
+ * dead-ending on "no match".
  *
  * Format: [id, name, category, kcal, protein, carbs, fat, fibre, sugar, serving, emoji]
  */
@@ -79,6 +84,38 @@ const ROWS = [
   ['sushi', 'Sushi', 'Meals', 94, 2.92, 18.41, 0.67, 1, 2.13, 180, '🍣'],
   ['tiramisu', 'Tiramisu', 'Desserts', 355, 5.99, 29.51, 24.34, 0.6, 18.7, 120, '🍰'],
   ['waffles', 'Waffle', 'Grains', 285, 6.47, 42.98, 9.7, 2.2, 4.91, 150, '🧇'],
+
+  // Food-101 classes that previously had no row at all. Values are the matching
+  // USDA FoodData Central record per 100 g; the four noted in the header keep a
+  // hand-written culinary average instead.
+  ['beef carpaccio', 'Beef carpaccio', 'Protein', 158, 22.2, 0, 7.1, 0, 0, 120, '🥩'],
+  ['beef tartare', 'Beef tartare', 'Protein', 216, 17.5, 0.3, 15.6, 0.2, 0.1, 130, '🥩'],
+  ['beet salad', 'Beet salad', 'Vegetable', 43, 1.6, 9.6, 0.2, 2.8, 6.8, 150, '🥗'],
+  ['beignets', 'Beignets', 'Desserts', 417, 5.5, 53.7, 20.2, 1.9, 31.1, 90, '🍩'],
+  ['bread pudding', 'Bread pudding', 'Desserts', 156, 5.6, 23.5, 4.9, 1, 15.1, 140, '🍮'],
+  ['breakfast burrito', 'Breakfast burrito', 'Fast food', 277, 11.1, 23, 15.6, 1.2, 2.6, 180, '🌯'],
+  ['cannoli', 'Cannoli', 'Desserts', 339, 8.2, 33.8, 18.6, 1.2, 18.4, 85, '🥐'],
+  ['ceviche', 'Ceviche', 'Protein', 63, 10.5, 3.6, 0.8, 0.5, 1.3, 150, '🐟'],
+  ['cheese plate', 'Cheese plate', 'Dairy', 368, 20.4, 5, 29.6, 0, 2.7, 90, '🧀'],
+  ['escargots', 'Escargots', 'Protein', 158, 20, 2.5, 6.9, 0, 0, 120, '🐌'],
+  ['foie gras', 'Foie gras', 'Protein', 462, 11.4, 4.7, 43.8, 0, 0, 70, '🦆'],
+  ['gnocchi', 'Gnocchi', 'Grains', 135, 2.4, 17.2, 6.3, 1, 1, 200, '🥟'],
+  ['hot and sour soup', 'Hot and sour soup', 'Meals', 39, 2.6, 4.4, 1.2, 0.5, 0.4, 300, '🍜'],
+  ['huevos rancheros', 'Huevos rancheros', 'Meals', 121, 6.7, 8.9, 6.7, 1.7, 2.3, 280, '🍳'],
+  ['lobster bisque', 'Lobster bisque', 'Meals', 52, 5.2, 1.7, 2.6, 0.2, 1, 300, '🦞'],
+  ['mussels', 'Mussels', 'Protein', 109, 15.1, 4.7, 2.8, 0, 0, 200, '🦪'],
+  ['oysters', 'Oysters', 'Protein', 51, 5.7, 2.7, 1.7, 0, 0.6, 120, '🦪'],
+  ['panna cotta', 'Panna cotta', 'Desserts', 268, 3.1, 18, 20.6, 0, 16.5, 110, '🍮'],
+  ['poutine', 'Poutine', 'Fast food', 199, 5.9, 20.4, 10.7, 1.7, 1.4, 250, '🍟'],
+  ['prime rib', 'Prime rib', 'Protein', 400, 22.6, 0, 33.7, 0, 0, 200, '🥩'],
+  ['pulled pork sandwich', 'Pulled pork sandwich', 'Fast food', 230, 13.2, 26, 7.6, 1.4, 11, 200, '🥪'],
+  ['ravioli', 'Ravioli', 'Grains', 173, 7.4, 21.7, 6.3, 0.7, 0.2, 200, '🥟'],
+  ['red velvet cake', 'Red velvet cake', 'Desserts', 355, 2.8, 54.4, 14.6, 1.2, 40.2, 110, '🍰'],
+  ['samosa', 'Samosa', 'Fast food', 309, 5.1, 33.1, 17.4, 1.8, 1.3, 120, '🥟'],
+  ['seaweed salad', 'Seaweed salad', 'Vegetable', 106, 1.5, 12, 6, 2, 8, 120, '🥗'],
+  ['strawberry shortcake', 'Strawberry shortcake', 'Desserts', 214, 3.3, 40.1, 4.7, 0.9, 25.9, 140, '🍰'],
+  ['takoyaki', 'Takoyaki', 'Fast food', 199, 6.4, 24, 8.7, 1, 3.2, 150, '🐙'],
+  ['tuna tartare', 'Tuna tartare', 'Protein', 138, 21, 1.2, 5.6, 0.1, 0.3, 130, '🐟'],
 ]
 
 export const DISH_FOODS = ROWS.map(

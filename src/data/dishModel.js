@@ -1,6 +1,8 @@
 /**
  * Lookup from the trained food model's class labels (Food-101 label names) to
- * the ids in the local nutrition dataset.
+ * the ids in the local nutrition dataset. All 101 classes are mapped: a class
+ * without a record used to reach the scanner as "no confident match" even at
+ * high confidence, so every one now resolves to nutrition and ingredients.
  *
  * The classifier outputs one of these labels; the app then reads the per-100 g
  * nutrition record for the mapped food. Keeping the mapping here means the
@@ -80,6 +82,35 @@ export const CLASS_TO_FOOD = {
   tacos: 'taco',
   tiramisu: 'tiramisu',
   waffles: 'waffles',
+  // The remaining Food-101 classes, added so no recognised dish dead-ends.
+  beef_carpaccio: 'beef carpaccio',
+  beef_tartare: 'beef tartare',
+  beet_salad: 'beet salad',
+  beignets: 'beignets',
+  bread_pudding: 'bread pudding',
+  breakfast_burrito: 'breakfast burrito',
+  cannoli: 'cannoli',
+  ceviche: 'ceviche',
+  cheese_plate: 'cheese plate',
+  escargots: 'escargots',
+  foie_gras: 'foie gras',
+  gnocchi: 'gnocchi',
+  hot_and_sour_soup: 'hot and sour soup',
+  huevos_rancheros: 'huevos rancheros',
+  lobster_bisque: 'lobster bisque',
+  mussels: 'mussels',
+  oysters: 'oysters',
+  panna_cotta: 'panna cotta',
+  poutine: 'poutine',
+  prime_rib: 'prime rib',
+  pulled_pork_sandwich: 'pulled pork sandwich',
+  ravioli: 'ravioli',
+  red_velvet_cake: 'red velvet cake',
+  samosa: 'samosa',
+  seaweed_salad: 'seaweed salad',
+  strawberry_shortcake: 'strawberry shortcake',
+  takoyaki: 'takoyaki',
+  tuna_tartare: 'tuna tartare',
 }
 
 /** Human-readable fallback for a class that has no nutrition mapping. */
