@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard.jsx'
 import Scanner from './pages/Scanner.jsx'
 import Results from './pages/Results.jsx'
 import HistoryPage from './pages/History.jsx'
+import FoodLibrary from './pages/FoodLibrary.jsx'
 import Analytics from './pages/Analytics.jsx'
 import SettingsPage from './pages/Settings.jsx'
 import { useAuth } from './store/AuthContext.jsx'
@@ -21,6 +22,7 @@ export default function App() {
         <Route path="/scan" element={<Scanner />} />
         <Route path="/results" element={<Results />} />
         <Route path="/history" element={<HistoryPage />} />
+        <Route path="/library" element={<FoodLibrary />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

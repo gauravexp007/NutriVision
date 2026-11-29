@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useLenis } from 'lenis/react'
 import {
   BarChart3,
+  BookOpen,
   CalendarDays,
   Camera,
   History,
@@ -21,6 +22,7 @@ import { ConfirmDialog } from './ui.jsx'
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/scan', label: 'Food scanner', icon: Camera },
+  { to: '/library', label: 'Food library', icon: BookOpen },
   { to: '/history', label: 'Meal history', icon: History },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/settings', label: 'Profile & goals', icon: Settings },
