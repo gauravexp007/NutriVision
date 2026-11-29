@@ -51,6 +51,28 @@ export default function Layout({ children }) {
   const pageRef = useRef(null)
   usePageMotion(pageRef, [location.pathname])
 
+  // The scanner's two models are large downloads, and before they arrived only
+  // when the scanner was opened the first scan waited on all of them. Loading
+  // them while the user is still on any other page moves that wait out of the
+  // scan; the idle callback keeps it away from the first paint.
+  useEffect(() => {
+    let timer = null
+    const start = () => {
+      import('../lib/detection.js')
+        .then((mod) => mod.loadDetectionModels())
+        .catch(() => {})
+      import('../lib/moderation.js')
+        .then((mod) => mod.loadModerationModel())
+        .catch(() => {})
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(start, { timeout: 2500 })
+      return () => window.cancelIdleCallback?.(id)
+    }
+    timer = setTimeout(start, 1200)
+    return () => clearTimeout(timer)
+  }, [])
+
   // Lenis drives the document scroll itself, so GSAP's ScrollTrigger needs a
   // nudge on every frame it moves or scroll animations lag behind by a frame.
   useEffect(() => {

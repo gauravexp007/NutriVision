@@ -64,6 +64,21 @@ async function loadEncoder(mobilenet, attempts = 2) {
   throw lastError
 }
 
+async function warmUp(tf, encoder) {
+  let blank = null
+  let output = null
+  try {
+    blank = tf.zeros([224, 224, 3], 'int32')
+    output = encoder.infer(blank, true)
+    await output.data()
+  } catch {
+    // A failed warm-up must never block the model from being used.
+  } finally {
+    if (output) output.dispose()
+    if (blank) blank.dispose()
+  }
+}
+
 function relu(v) {
   return v > 0 ? v : 0
 }
@@ -104,9 +119,16 @@ export function loadFoodModel() {
         throw new Error('The food model files are inconsistent.')
       }
 
+      const encoder = await loadEncoder(mobilenet)
+      // Warm-up: the first inference of a TF.js model compiles its WebGL
+      // shaders and allocates buffers, which previously landed inside the
+      // user's first scan. One throwaway pass moves that cost into the
+      // background load that already happens when the scanner opens.
+      await warmUp(tf, encoder)
+
       state = {
         tf,
-        encoder: await loadEncoder(mobilenet),
+        encoder,
         meta,
         classes,
         hidden,

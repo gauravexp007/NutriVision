@@ -48,12 +48,30 @@ export function detectorError() {
   return modelError
 }
 
+/**
+ * Run one throwaway detection so the detector's GPU shaders are compiled during
+ * the background model load rather than during the user's first scan.
+ */
+async function warmDetector(model) {
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = 64
+    canvas.height = 64
+    await model.detect(canvas, 1, 0.99)
+  } catch {
+    // Best effort only.
+  }
+}
+
 /** Load the object detector (used for localisation and fresh produce). */
 export function loadDetector() {
   if (!modelPromise) {
     modelPromise = loadLibraries()
       .then(([, cocoSsd]) => cocoSsd.load({ base: 'lite_mobilenet_v2' }))
-      .then((model) => model)
+      .then(async (model) => {
+        await warmDetector(model)
+        return model
+      })
       .catch((error) => {
         modelPromise = null
         throw error
@@ -134,9 +152,15 @@ const MIN_SCORE = 0.4
 // Whole-frame classification thresholds. The head's held-out top-1 accuracy is
 // in the high 80s, so a low floor still yields usable suggestions; anything
 // below it is reported as "not recognised" rather than guessed.
-const WHOLE_MIN = 0.12
+export const RECOGNITION_FLOOR = 0.12
 const EXTRA_MIN = 0.2
 const EXTRA_RELATIVE = 0.6
+// Each crop is a separate encoder pass, so only the largest candidate boxes are
+// re-checked. A plate rarely holds more than three foods worth naming.
+const MAX_CROP_CHECKS = 3
+// A whole-frame prediction this strong already names the dish, so the COCO-SSD
+// pass is skipped and the scan finishes in one model pass instead of two.
+const DETECTOR_SKIP_ABOVE = 0.6
 
 const PRODUCE_CLASSES = ['banana', 'apple', 'orange', 'broccoli', 'carrot']
 const PRODUCE_FOOD_IDS = PRODUCE_CLASSES.map((c) => COCO_TO_FOOD[c])
@@ -157,27 +181,39 @@ export async function detectFood(image, { threshold = MIN_SCORE } = {}) {
 
   const { detector, classifier } = await loadDetectionModels()
 
-  let predictions = []
-  if (classifier) {
-    try {
-      predictions = await predictFood(image, { topK: 6 })
-    } catch (error) {
-      predictions = []
-    }
-  }
+  // The dish classifier is the primary source and the cheaper of the two, so it
+  // runs first. The object detector is only needed when the dish is not already
+  // named with confidence: it exists to add boxes and to catch fresh produce the
+  // dish model has no class for, and on a plainly recognised dish its forward
+  // pass would just add its own runtime to the scan.
+  const predictions = classifier ? await predictFood(image, { topK: 6 }).catch(() => []) : []
+  const named = predictions[0]
+  const skipDetector = Boolean(named && named.foodId && named.probability >= DETECTOR_SKIP_ABOVE)
+  const boxes =
+    detector && !skipDetector ? await detector.detect(image, 20, threshold).catch(() => []) : []
 
   const detections = []
   const covered = new Set()
 
   // 1. Bounding boxes from COCO-SSD, refined by the dish classifier on the crop.
+  const crops = boxes
+    .filter((p) => !IGNORED.has(p.class) && COCO_TO_FOOD[p.class])
+    .slice(0, MAX_CROP_CHECKS)
+  // Every crop is classified in one batch instead of one after another.
+  const cropResults = classifier
+    ? await Promise.all(
+        crops.map((p) => predictFood(cropFromImage(image, p.bbox), { topK: 1 }).catch(() => null)),
+      )
+    : []
+  const refinedById = new Map()
+  crops.forEach((p, i) => {
+    const top = cropResults[i]?.[0]
+    const food = top?.foodId ? FOOD_BY_ID[top.foodId] : null
+    if (food && top.probability >= 0.45) refinedById.set(p, { food, probability: top.probability })
+  })
+
   if (detector) {
-    let found = []
-    try {
-      found = await detector.detect(image, 20, threshold)
-    } catch {
-      found = []
-    }
-    for (const p of found) {
+    for (const p of boxes) {
       if (IGNORED.has(p.class)) continue
       const bbox = p.bbox.map((n) => Math.round(n))
       let foodId = COCO_TO_FOOD[p.class] ?? null
@@ -185,19 +221,12 @@ export async function detectFood(image, { threshold = MIN_SCORE } = {}) {
       let confidence = round(p.score * 100, 0)
       let refinedBy = null
 
-      if (foodId && classifier) {
-        try {
-          const cropTop = (await predictFood(cropFromImage(image, p.bbox), { topK: 1 }))[0]
-          const cropFood = cropTop?.foodId ? FOOD_BY_ID[cropTop.foodId] : null
-          if (cropFood && cropTop.probability >= 0.45) {
-            foodId = cropFood.id
-            label = cropFood.name
-            confidence = round(cropTop.probability * 100, 0)
-            refinedBy = 'classifier'
-          }
-        } catch {
-          // keep the COCO label when the crop cannot be classified
-        }
+      const refined = refinedById.get(p)
+      if (refined) {
+        foodId = refined.food.id
+        label = refined.food.name
+        confidence = round(refined.probability * 100, 0)
+        refinedBy = 'classifier'
       }
 
       const food = foodId ? FOOD_BY_ID[foodId] : null
@@ -216,7 +245,7 @@ export async function detectFood(image, { threshold = MIN_SCORE } = {}) {
 
   // 2. The trained dish classifier on the whole frame.
   const top = predictions[0]
-  if (top && top.foodId && top.probability >= WHOLE_MIN) {
+  if (top && top.foodId && top.probability >= RECOGNITION_FLOOR) {
     const food = FOOD_BY_ID[top.foodId]
     if (food && !covered.has(food.id)) {
       covered.add(food.id)

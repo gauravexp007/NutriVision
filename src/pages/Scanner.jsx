@@ -16,20 +16,21 @@ import {
 } from 'lucide-react'
 import DetectionOverlay from '../components/DetectionOverlay.jsx'
 import FoodSearchDialog from '../components/FoodSearchDialog.jsx'
+import FoodSamples from '../components/FoodSamples.jsx'
 import {
   Badge,
   Button,
   Card,
-  Disclaimer,
   InfoHint,
   LuxeFrame,
   LuxeHeading,
   SectionHeading,
   Skeleton,
 } from '../components/ui.jsx'
-import { FOOD_BY_ID, FOODS } from '../data/foods.js'
+import { FOOD_BY_ID } from '../data/foods.js'
 import {
   RECOGNISABLE_DISHES,
+  RECOGNITION_FLOOR,
   detectFood,
   detectionAvailability,
   estimatePortion,
@@ -37,9 +38,18 @@ import {
 } from '../lib/detection.js'
 import { foodModelInfo } from '../lib/foodClassifier.js'
 import { ingredientsForItems, withIngredients } from '../lib/ingredients.js'
-import { MAX_FILE_MB, compressImage, fileToImage, validateImageFile } from '../lib/image.js'
+import { categoryLabel, screenPhoto } from '../lib/moderation.js'
+import { guardStatus, registerSensitivePhoto, remainingLabel } from '../lib/scanGuard.js'
+import {
+  MAX_FILE_MB,
+  compressImage,
+  fileToImage,
+  frameCanvas,
+  validateImageFile,
+} from '../lib/image.js'
 import { round, uid } from '../lib/utils.js'
 import { useApp } from '../store/AppContext.jsx'
+import { useAuth } from '../store/AuthContext.jsx'
 
 const PRODUCE = ['Banana', 'Apple', 'Orange', 'Broccoli', 'Carrot']
 const OZ_GRAMS = 28.3495
@@ -100,6 +110,8 @@ function cameraErrorMessage(err) {
 export default function Scanner() {
   const navigate = useNavigate()
   const { setPendingScan, profile } = useApp()
+  const { user } = useAuth()
+  const uid = user?.uid || null
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -123,6 +135,9 @@ export default function Scanner() {
   const [manualOpen, setManualOpen] = useState(false)
   const [manualItems, setManualItems] = useState([])
   const [weightInput, setWeightInput] = useState('')
+  const [safety, setSafety] = useState(() => guardStatus(null))
+  const [safetyNotice, setSafetyNotice] = useState(null)
+  const [screening, setScreening] = useState(false)
 
   const useOz = profile?.units === 'oz'
   const presets = useOz ? OZ_PRESETS : GRAM_PRESETS
@@ -140,6 +155,73 @@ export default function Scanner() {
     }
     if (videoRef.current) videoRef.current.srcObject = null
   }, [])
+
+  // Drop a rejected frame everywhere it could live: the canvas the models read,
+  // the preview, the weight draft and the scan the results page would have
+  // saved. Nothing from a rejected photo reaches a meal or the history.
+  const rejectPhoto = useCallback(
+    (notice) => {
+      setCaptured(null)
+      setDetections([])
+      setRecognition(null)
+      setWeightInput('')
+      setDetectError('')
+      frameRef.current = null
+      setPendingScan(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setSafetyNotice(notice)
+    },
+    [setPendingScan],
+  )
+
+  /**
+   * Screen a frame before it is shown or analysed. Sensitive content is
+   * rejected, counted against the account, and the block is applied once two
+   * have been submitted inside a day.
+   */
+  const screenFrame = useCallback(
+    async (canvas) => {
+      const status = guardStatus(uid)
+      setSafety(status)
+      if (status.blocked) {
+        setSafetyNotice({ kind: 'blocked', remainingMs: status.remainingMs })
+        return false
+      }
+      setScreening(true)
+      try {
+        const verdict = await screenPhoto(canvas)
+        if (verdict.sensitive) {
+          const next = registerSensitivePhoto(uid)
+          setSafety(next)
+          rejectPhoto({
+            kind: 'sensitive',
+            category: verdict.category,
+            blocked: next.blocked,
+            remainingMs: next.remainingMs,
+            strikes: next.strikes,
+          })
+          return false
+        }
+        return true
+      } catch {
+        // The classifier could not run. Say so rather than claim the photo was
+        // checked; the food analysis itself is unaffected.
+        setSafetyNotice({ kind: 'unavailable' })
+        return true
+      } finally {
+        setScreening(false)
+      }
+    },
+    [rejectPhoto, uid],
+  )
+
+  useEffect(() => {
+    const status = guardStatus(uid)
+    setSafety(status)
+    if (!status.blocked) return undefined
+    const timer = setTimeout(() => setSafety(guardStatus(uid)), status.remainingMs + 1000)
+    return () => clearTimeout(timer)
+  }, [uid, safety.blockedUntil])
 
   const startModels = useCallback(() => {
     setModelState('loading')
@@ -164,6 +246,10 @@ export default function Scanner() {
 
   const startCamera = async () => {
     setCameraError('')
+    if (safety.blocked) {
+      setSafetyNotice({ kind: 'blocked', remainingMs: safety.remainingMs })
+      return
+    }
     if (mode !== 'camera') {
       setMode('camera')
       return
@@ -220,12 +306,16 @@ export default function Scanner() {
       setCameraError('The camera is not ready yet. Wait for the preview, then try again.')
       return
     }
-    const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height)
+    const canvas = frameCanvas(video)
+    setSafetyNotice(null)
+    const accepted = await screenFrame(canvas)
+    if (!accepted) {
+      releaseStream()
+      setCameraStatus('idle')
+      return
+    }
     frameRef.current = canvas
-    const { dataUrl } = await compressImage(canvas, 1000, 0.72)
+    const { dataUrl } = await compressImage(canvas, canvas.width, 0.7)
     setCaptured({ url: dataUrl, width: canvas.width, height: canvas.height })
     setDetections([])
     setDetectError('')
@@ -235,6 +325,10 @@ export default function Scanner() {
 
   const handleFile = async (file) => {
     setUploadError('')
+    if (safety.blocked) {
+      setSafetyNotice({ kind: 'blocked', remainingMs: safety.remainingMs })
+      return
+    }
     const invalid = validateImageFile(file)
     if (invalid) {
       setUploadError(invalid)
@@ -242,13 +336,16 @@ export default function Scanner() {
     }
     try {
       const { img, url } = await fileToImage(file)
-      const canvas = document.createElement('canvas')
-      canvas.width = img.naturalWidth
-      canvas.height = img.naturalHeight
-      canvas.getContext('2d').drawImage(img, 0, 0)
-      frameRef.current = canvas
-      const { dataUrl } = await compressImage(canvas, 1000, 0.72)
+      // Decode once into a capped canvas: the model never needs the full frame.
+      const canvas = frameCanvas(img)
       URL.revokeObjectURL(url)
+      // Screen the frame before it is shown, compressed or analysed, so a
+      // rejected photo leaves nothing behind.
+      setSafetyNotice(null)
+      const accepted = await screenFrame(canvas)
+      if (!accepted) return
+      frameRef.current = canvas
+      const { dataUrl } = await compressImage(canvas, canvas.width, 0.7)
       setCaptured({ url: dataUrl, width: canvas.width, height: canvas.height })
       setDetections([])
       setDetectError('')
@@ -271,6 +368,16 @@ export default function Scanner() {
     setRecognition(null)
     try {
       const { detections: found, recognition: guess } = await detectFood(frameRef.current)
+      // Nothing edible was found: reject the photo instead of letting it flow on
+      // to a nutrition page built from no evidence.
+      if (!found.some((det) => det.supported && det.foodId)) {
+        rejectPhoto({
+          kind: 'no-food',
+          closest: guess?.name || null,
+          probability: guess?.probability || 0,
+        })
+        return
+      }
       setDetections(found)
       setRecognition(guess)
     } catch (err) {
@@ -388,6 +495,77 @@ export default function Scanner() {
           </Badge>
         </div>
       </div>
+
+      {safety.blocked ? (
+        <div className="rounded-2xl border border-[#E7C7C1] bg-[#FCF1EF] px-4 py-3.5">
+          <div className="flex items-start gap-3">
+            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-[#A33A2B]" />
+            <div className="text-[12.5px] leading-relaxed text-[#7E3225]">
+              <p className="text-[13px] font-bold">
+                Scanning paused for {remainingLabel(safety.remainingMs)}
+              </p>
+              <p className="mt-1">
+                Two sensitive photos were submitted from this account within 24 hours, so the
+                scanner is paused until {new Date(safety.blockedUntil).toLocaleString()}. Both
+                photos were deleted and nothing was saved to your history.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {safetyNotice?.kind === 'sensitive' ? (
+        <div className="rounded-2xl border border-[#E7C7C1] bg-[#FCF1EF] px-4 py-3.5">
+          <div className="flex items-start gap-3">
+            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-[#A33A2B]" />
+            <div className="text-[12.5px] leading-relaxed text-[#7E3225]">
+              <p className="text-[13px] font-bold">That photo was not accepted</p>
+              <p className="mt-1">
+                It was flagged as {categoryLabel(safetyNotice.category)}. The photo has been deleted,
+                nothing was saved to your history, and no nutrition was analysed.
+              </p>
+              <p className="mt-1 font-semibold">
+                {safetyNotice.blocked
+                  ? `That was the second sensitive photo within 24 hours, so scanning is paused for ${remainingLabel(safetyNotice.remainingMs)}.`
+                  : `This is sensitive photo ${safetyNotice.strikes} of 2 within 24 hours — a second one pauses the scanner for a day.`}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {safetyNotice?.kind === 'no-food' ? (
+        <div className="rounded-2xl border border-[#E6D6AE] bg-[#FBF6E7] px-4 py-3.5">
+          <div className="flex items-start gap-3">
+            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-[#8A6417]" />
+            <div className="text-[12.5px] leading-relaxed text-[#7E5F1C]">
+              <p className="text-[13px] font-bold">No food was found in that photo</p>
+              <p className="mt-1">
+                The photo was discarded and nothing was saved to your history.
+                {safetyNotice.closest
+                  ? ` The closest thing the model could name was “${safetyNotice.closest}” at ${Math.round(safetyNotice.probability * 100)}%, which is not recognisable food.`
+                  : ''}
+                {' '}Point the camera at the plate itself, or add the food manually.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {safetyNotice?.kind === 'unavailable' ? (
+        <div className="rounded-2xl border border-[#E6D6AE] bg-[#FBF6E7] px-4 py-3.5">
+          <div className="flex items-start gap-3">
+            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-[#8A6417]" />
+            <div className="text-[12.5px] leading-relaxed text-[#7E5F1C]">
+              <p className="text-[13px] font-bold">The sensitive-content check could not run</p>
+              <p className="mt-1">
+                This photo was analysed without it. Every photo is normally checked on this device
+                before it is shown; reload the page to bring the check back.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid gap-5 lg:grid-cols-[1.55fr_1fr]">
         <Card className="p-4 sm:p-5">
@@ -671,7 +849,11 @@ export default function Scanner() {
                   </Button>
                 </>
               ) : (
-                <Button onClick={startCamera} size="md" disabled={cameraStatus === 'starting'}>
+                <Button
+                  onClick={startCamera}
+                  size="md"
+                  disabled={cameraStatus === 'starting' || safety.blocked}
+                >
                   <Camera size={16} /> {cameraStatus === 'starting' ? 'Starting…' : 'Start camera'}
                 </Button>
               )
@@ -679,7 +861,11 @@ export default function Scanner() {
 
             {captured ? (
               <>
-                <Button onClick={analyze} size="md" disabled={detecting || modelState === 'error'}>
+                <Button
+                  onClick={analyze}
+                  size="md"
+                  disabled={detecting || screening || modelState === 'error' || safety.blocked}
+                >
                   {detecting ? <Loader2 size={16} className="animate-spin" /> : <ScanLine size={16} />}
                   {detecting ? 'Detecting food…' : detections.length ? 'Detect again' : 'Detect food'}
                 </Button>
@@ -693,11 +879,22 @@ export default function Scanner() {
             ) : null}
 
             {!captured && mode === 'upload' ? (
-              <Button variant="secondary" size="md" onClick={() => fileInputRef.current?.click()}>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={safety.blocked}
+              >
                 <ImagePlus size={16} /> Choose a photo
               </Button>
             ) : null}
           </div>
+
+          {screening ? (
+            <div className="mt-4 flex items-center gap-2 text-[12px] font-semibold text-moss">
+              <Loader2 size={13} className="animate-spin" /> Checking this photo is safe to use…
+            </div>
+          ) : null}
 
           {detecting ? (
             <div className="mt-4 space-y-2">
@@ -779,8 +976,9 @@ export default function Scanner() {
               <p className="text-[12px] font-bold text-[#7E5F1C]">No confident match</p>
               <p className="mt-1 text-[11.5px] leading-relaxed text-[#7E5F1C]">
                 The closest class was &ldquo;{recognition.name}&rdquo; at{' '}
-                {Math.round(recognition.probability * 100)}% confidence, which is below the 12% floor for
-                reporting a result. Add the food manually rather than relying on a guess.
+                {Math.round(recognition.probability * 100)}% confidence. A dish is only reported at{' '}
+                {Math.round(RECOGNITION_FLOOR * 100)}% or above, so this photo is not clear enough to
+                analyse — add the food manually rather than relying on a guess.
               </p>
             </div>
           ) : null}
@@ -840,62 +1038,7 @@ export default function Scanner() {
             </div>
           </Card>
 
-          <Card className="p-5">
-            <SectionHeading title="Reference catalogue" subtitle={`${FOODS.length} foods with per-100 g values`} />
-            <div className="mt-3 grid grid-cols-2 gap-1.5">
-              {FOODS.slice(0, 8).map((food) => (
-                <button
-                  key={food.id}
-                  onClick={() => {
-                    const item = {
-                      id: uid(),
-                      foodId: food.id,
-                      name: food.name,
-                      category: food.category,
-                      emoji: food.emoji,
-                      grams: food.serving,
-                      per100: food.per100,
-                      confidence: null,
-                      source: 'manual',
-                    }
-                    if (captured) {
-                      setManualItems((prev) =>
-                        prev.some((i) => i.foodId === food.id)
-                          ? prev
-                          : [...prev, withIngredients(item)],
-                      )
-                    } else {
-                      setPendingScan({
-                        imageDataUrl: null,
-                        width: 1,
-                        height: 1,
-                        detections: [],
-                        items: [item],
-                        unmatched: [],
-                        source: 'manual',
-                        model: null,
-                      })
-                      navigate('/results')
-                    }
-                  }}
-                  className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-2 py-1.5 text-left text-[11px] font-semibold text-ink transition hover:border-moss/40 focus-ring"
-                >
-                  <span>{food.emoji}</span>
-                  <span className="truncate">{food.name}</span>
-                </button>
-              ))}
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="mt-3 w-full"
-              onClick={() => setManualOpen(true)}
-            >
-              <Plus size={14} /> Browse all foods
-            </Button>
-          </Card>
-
-          <Disclaimer compact />
+          <FoodSamples />
         </div>
       </div>
 
