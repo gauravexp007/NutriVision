@@ -392,6 +392,7 @@ export default function Scanner() {
   }
 
   const reviewResults = (extraItems = []) => {
+    if (!captured) return
     const seen = new Set()
     const items = []
     const unmatched = []
@@ -437,7 +438,7 @@ export default function Scanner() {
       recognition,
       plateWeight: enteredGrams,
     })
-    navigate('/results')
+    navigate('/confirm')
   }
 
   const addManualToDraft = (food) => {
@@ -986,58 +987,6 @@ export default function Scanner() {
 
         {/* Side column */}
         <div className="space-y-4">
-          <Card className="p-5">
-            <SectionHeading
-              title="How detection works"
-              subtitle="Real model output, honest limitations"
-            />
-            <ol className="mt-3 space-y-3">
-              {[
-                ['Frame capture', 'Your camera frame or uploaded image is drawn to a canvas in the browser.'],
-                ['Food classification', 'A MobileNet-V2 encoder plus a head trained here on 69,690 Food-101 photographs across all 101 dish classes names the dish and returns a probability for each candidate class.'],
-                ['Object detection', 'COCO-SSD adds bounding boxes and recognises fresh produce the dish model does not cover.'],
-                ['Ingredient composition', 'The named dish is expanded into the ingredients of its standard preparation, with the allergens those ingredients imply.'],
-                ['Nutrition lookup', 'The recognised dish is mapped to its per-100 g record in the local nutrition table.'],
-                ['Portion estimate', 'The weight you type for the photo sets the plate total and is shared across the recognised dishes; without it a named dish starts from its typical serving.'],
-              ].map(([title, body], i) => (
-                <li key={title} className="flex gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-limeSoft text-[10px] font-extrabold text-forest">
-                    {i + 1}
-                  </span>
-                  <div>
-                    <p className="text-[12px] font-bold text-ink">{title}</p>
-                    <p className="text-[11px] leading-relaxed text-muted">{body}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-4 rounded-xl bg-sand/60 px-3 py-2.5">
-              <p className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
-                Dishes the model can name{' '}
-                <InfoHint
-                  label={
-                    modelInfo
-                      ? `Trained here on ${modelInfo.trainSamples.toLocaleString()} Food-101 photographs across ${modelInfo.classes.length} dish classes. Measured on the untouched official Food-101 test split: ${Math.round((modelInfo.testTop1 ?? modelInfo.valTop1) * 100)}% top-1 and ${Math.round((modelInfo.testTop3 ?? modelInfo.valTop3) * 100)}% top-3 over ${(modelInfo.testSamples ?? modelInfo.valSamples).toLocaleString()} photographs the model never saw during training.`
-                      : 'A MobileNet-V2 encoder with a classifier head trained on Food-101 photographs.'
-                  }
-                />
-              </p>
-              <div className="mt-1 max-h-36 overflow-y-auto pr-1" data-lenis-prevent>
-                <p className="text-[11px] leading-relaxed text-muted">{RECOGNISABLE_DISHES.join(', ')}</p>
-              </div>
-              <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
-                COCO-SSD adds fresh produce: {PRODUCE.join(', ')}. Anything else can be added with{' '}
-                <strong>Add item manually</strong>.
-              </p>
-              {modelInfo ? (
-                <p className="mt-1.5 text-[10.5px] font-semibold text-moss">
-                  {modelInfo.classes.length} dish classes · {Math.round((modelInfo.testTop1 ?? modelInfo.valTop1) * 100)}% top-1 on{' '}
-                  {(modelInfo.testSamples ?? modelInfo.valSamples).toLocaleString()} unseen test photos
-                </p>
-              ) : null}
-            </div>
-          </Card>
-
           <FoodSamples />
         </div>
       </div>

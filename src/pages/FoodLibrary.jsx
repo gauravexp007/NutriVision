@@ -3,6 +3,7 @@ import { Search, Sparkles, UtensilsCrossed } from 'lucide-react'
 import { CATEGORY_ACCENT, FOODS } from '../data/foods.js'
 import { INGREDIENT_SOURCE_NOTE } from '../data/dishIngredients.js'
 import { allergensFor, ingredientsFor } from '../lib/ingredients.js'
+import { microFor } from '../lib/micronutrients.js'
 import { Badge, Button, Card, LuxeHeading, SectionHeading } from '../components/ui.jsx'
 import { cx } from '../lib/utils.js'
 
@@ -87,7 +88,11 @@ export default function FoodLibrary() {
   const recipe = useMemo(() => ingredientsFor(selected.id, grams), [selected, grams])
   const wholeFood = recipe.length <= 1 && (recipe[0]?.share ?? 100) >= 100
   const allergens = useMemo(() => allergensFor(selected.id), [selected])
+  const micro = useMemo(() => microFor(selected.id, grams), [selected, grams])
+  const hasMicro = micro.some((row) => row.value > 0)
   const accent = CATEGORY_ACCENT[selected.category] || '#14532D'
+  const vitamins = micro.filter((row) => row.group === 'Vitamins')
+  const minerals = micro.filter((row) => row.group === 'Minerals')
 
   const pick = (food) => {
     setSelectedId(food.id)
@@ -100,7 +105,7 @@ export default function FoodLibrary() {
         eyebrow="Reference library"
         title="Analyse any"
         accent="sample food"
-        subtitle="Every fruit, vegetable and dish in the nutrition table, with a live portion slider and the full ingredient breakdown of whatever you pick."
+        subtitle="Every fruit, vegetable and dish in the nutrition table, with a live portion slider, vitamins and minerals, and the full ingredient breakdown of whatever you pick."
       />
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -112,52 +117,81 @@ export default function FoodLibrary() {
         ].map(([label, value]) => (
           <div key={label} className="rounded-xl bg-sand/60 px-3 py-2">
             <p className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-muted">{label}</p>
-            <p className="mt-0.5 font-display text-[19px] font-extrabold text-ink">{value}</p>
+            <p className="mt-0.5 font-display text-[19px] font-extrabold tracking-tight text-ink">{value}</p>
           </div>
         ))}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
-        <Card className="p-5">
-          <div className="relative">
+      {/* Category nav bar */}
+      <div className="sticky top-2 z-20 rounded-2xl border border-line bg-cream/90 px-2 py-2 shadow-[0_10px_24px_-20px_rgba(20,32,24,0.55)] backdrop-blur">
+        <div className="flex items-center gap-2">
+          <nav
+            aria-label="Food categories"
+            className="scroll-thin flex flex-1 items-center gap-0.5 overflow-x-auto"
+          >
+            {GROUPS.map((option) => {
+              const active = group === option.key
+              return (
+                <button
+                  key={option.key}
+                  onClick={() => setGroup(option.key)}
+                  aria-current={active ? 'page' : undefined}
+                  className={cx(
+                    'relative shrink-0 rounded-lg px-3 py-2 text-[12px] transition',
+                    active
+                      ? 'font-bold text-forest'
+                      : 'font-semibold text-muted hover:bg-sand/70 hover:text-ink',
+                  )}
+                >
+                  {option.label}
+                  {active ? (
+                    <span className="absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-forest" />
+                  ) : null}
+                </button>
+              )
+            })}
+          </nav>
+          <div className="relative hidden w-56 shrink-0 sm:block">
             <Search
-              size={16}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
             />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search foods, e.g. mango, samosa…"
-              className="field pl-10"
+              placeholder="Search foods…"
+              className="field h-9 pl-9 text-[12px]"
               aria-label="Search foods"
             />
           </div>
+        </div>
+        <div className="relative mt-2 sm:hidden">
+          <Search
+            size={14}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+          />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search foods…"
+            className="field h-9 pl-9 text-[12px]"
+            aria-label="Search foods"
+          />
+        </div>
+      </div>
 
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {GROUPS.map((option) => (
-              <button
-                key={option.key}
-                onClick={() => setGroup(option.key)}
-                className={cx(
-                  'shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition',
-                  group === option.key ? 'bg-forest text-cream' : 'bg-sand text-muted hover:text-ink',
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-
-          <p className="mt-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
-            {results.length} {results.length === 1 ? 'food' : 'foods'}
+      <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr] lg:items-start">
+        <div>
+          <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+            {results.length} {results.length === 1 ? 'food' : 'foods'} · {group === 'All' ? 'all categories' : GROUPS.find((g) => g.key === group)?.label}
           </p>
 
           {results.length === 0 ? (
-            <p className="py-12 text-center text-[13px] text-muted">
-              Nothing matches “{query}”. Try a shorter name.
-            </p>
+            <Card className="py-14 text-center">
+              <p className="text-[13px] text-muted">Nothing matches “{query}”. Try a shorter name.</p>
+            </Card>
           ) : (
-            <div className="mt-2 grid max-h-[62vh] gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2" data-lenis-prevent>
+            <div className="grid max-h-[68vh] gap-2 overflow-y-auto pr-1 sm:grid-cols-2" data-lenis-prevent>
               {results.map((food) => {
                 const isActive = food.id === selectedId
                 const color = CATEGORY_ACCENT[food.category] || '#14532D'
@@ -167,20 +201,26 @@ export default function FoodLibrary() {
                     onClick={() => pick(food)}
                     aria-pressed={isActive}
                     className={cx(
-                      'flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition',
+                      'flex items-center gap-3 rounded-2xl border p-2.5 text-left transition',
                       isActive
-                        ? 'border-forest/30 bg-white shadow-[-3px_-3px_7px_rgba(255,255,255,0.95),3px_4px_9px_rgba(30,36,33,0.12)]'
+                        ? 'border-forest/30 bg-white shadow-[-4px_-4px_9px_rgba(255,255,255,0.95),4px_5px_11px_rgba(30,36,33,0.13)]'
                         : 'border-line bg-white/70 hover:border-moss/40 hover:bg-white',
                     )}
                   >
-                    <span className="text-[16px]">{food.emoji}</span>
+                    <span
+                      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-[32px] leading-none"
+                      style={{ backgroundColor: `${color}1f` }}
+                    >
+                      {food.emoji}
+                    </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px] font-bold text-ink">{food.name}</span>
-                      <span className="mt-0.5 flex items-center gap-1.5">
+                      <span className="block truncate text-[13.5px] font-bold text-ink">{food.name}</span>
+                      <span className="mt-1 flex items-center gap-1.5">
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                        <span className="truncate text-[9.5px] font-semibold text-muted">
-                          {food.per100.kcal} kcal / 100 g
-                        </span>
+                        <span className="truncate text-[10px] font-semibold text-muted">{food.category}</span>
+                      </span>
+                      <span className="mt-0.5 block text-[11px] font-semibold text-moss">
+                        {food.per100.kcal} kcal / 100 g
                       </span>
                     </span>
                   </button>
@@ -188,18 +228,18 @@ export default function FoodLibrary() {
               })}
             </div>
           )}
-        </Card>
+        </div>
 
-        <Card className="h-fit p-5 lg:sticky lg:top-4">
+        <Card className="h-fit p-5 lg:sticky lg:top-20">
           <div className="flex items-start gap-3">
             <span
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-[24px]"
-              style={{ backgroundColor: `${accent}1a` }}
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-[40px] leading-none"
+              style={{ backgroundColor: `${accent}1f` }}
             >
               {selected.emoji}
             </span>
             <div className="min-w-0">
-              <p className="font-display text-[19px] font-extrabold leading-tight text-ink">{selected.name}</p>
+              <p className="font-display text-[21px] font-extrabold leading-tight text-ink">{selected.name}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <Badge tone="lime">{selected.category}</Badge>
                 {wholeFood ? <Badge tone="outline">Whole food</Badge> : <Badge tone="sand">{recipe.length} ingredients</Badge>}
@@ -272,6 +312,40 @@ export default function FoodLibrary() {
                 </span>
               ))}
             </div>
+          </div>
+
+          <div className="mt-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">Vitamins & minerals</p>
+              <span className="text-[9.5px] font-semibold text-muted">
+                {hasMicro ? `% daily value · ${grams} g` : 'no USDA record'}
+              </span>
+            </div>
+            {hasMicro ? (
+              <div className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                {[...vitamins, ...minerals].map((row) => (
+                  <div key={row.key} className="flex items-center gap-1.5">
+                    <span className="w-[86px] shrink-0 text-[10.5px] font-semibold text-ink">{row.label}</span>
+                    <span className="h-1 flex-1 overflow-hidden rounded-full bg-line/60">
+                      <span
+                        className="block h-full rounded-full bg-forest/80"
+                        style={{ width: `${Math.min(100, row.percent)}%` }}
+                      />
+                    </span>
+                    <span className="w-[58px] shrink-0 text-right text-[10px] font-semibold tabular-nums text-muted">
+                      {row.value}
+                      <span className="ml-0.5">{row.unit}</span>
+                      <span className="ml-1 text-ink">{row.percent}%</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1.5 rounded-lg bg-sand/60 px-2.5 py-2 text-[11px] leading-relaxed text-muted">
+                This food has no SR Legacy vitamin record, so every value reads 0%. That is a missing record,
+                not a claim that it contains none.
+              </p>
+            )}
           </div>
 
           <div className="mt-4">
