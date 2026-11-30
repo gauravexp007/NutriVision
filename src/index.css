@@ -218,6 +218,10 @@
   font-style: italic;
   color: #3d7a58;
 }
+/* On the dark forest panels the italic accent needs the light lime instead. */
+.luxe-title em.on-forest {
+  color: #beeb7a;
+}
 
 /* Three stacked layers: an outer parchment mount, a gilt hairline, and the
    content itself. */
@@ -344,5 +348,36 @@
 @media (prefers-reduced-motion: reduce) {
   .luxe-chip {
     transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Public landing page
+
+   The hero plates are stacked as three nested layers (fly-in, pointer tilt and
+   idle float) and GSAP writes transforms to each, so the container needs a
+   shared 3D space and children that keep their own transform.
+   ------------------------------------------------------------------------- */
+
+.hero-stage > * {
+  transform-style: preserve-3d;
+}
+
+.marquee-track {
+  animation: marqueeSlide 38s linear infinite;
+}
+
+@keyframes marqueeSlide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
   }
 }

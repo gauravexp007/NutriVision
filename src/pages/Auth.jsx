@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertCircle, ArrowRight, CandlestickChart, Check, Eye, EyeOff, Leaf, Lock, Mail, User } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, CandlestickChart, Check, Eye, EyeOff, Leaf, Lock, Mail, User } from 'lucide-react'
 import { Button } from '../components/ui.jsx'
 import { useAuth } from '../store/AuthContext.jsx'
 import { cx } from '../lib/utils.js'
@@ -25,7 +25,7 @@ function GoogleMark() {
   )
 }
 
-export default function AuthPage() {
+export default function AuthPage({ onBack }) {
   const { signIn, signUp, signInWithGoogle, resetPassword, authErrorMessage } = useAuth()
   const [mode, setMode] = useState('signin')
   const [name, setName] = useState('')
@@ -163,6 +163,15 @@ export default function AuthPage() {
       {/* Form panel */}
       <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
         <div className="w-full max-w-[400px]">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="mb-6 inline-flex items-center gap-1.5 rounded-lg text-[12px] font-semibold text-muted transition hover:text-ink focus-ring"
+            >
+              <ArrowLeft size={14} /> Back to the front page
+            </button>
+          ) : null}
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-lime">
               <Leaf size={18} strokeWidth={2.3} />

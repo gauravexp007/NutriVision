@@ -1,5 +1,7 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
+import Landing from './pages/Landing.jsx'
 import AuthPage from './pages/Auth.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Scanner from './pages/Scanner.jsx'
@@ -13,8 +15,22 @@ import { useAuth } from './store/AuthContext.jsx'
 
 export default function App() {
   const { user } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  // Signed-out visitors land on the front page and open the sign-in form from
+  // there, so the marketing page stays the first thing anyone sees.
+  const [authOpen, setAuthOpen] = useState(false)
 
-  if (!user) return <AuthPage />
+  if (!user) {
+    if (authOpen) return <AuthPage onBack={() => setAuthOpen(false)} />
+    return <Landing onSignIn={() => setAuthOpen(true)} />
+  }
+
+  // A signed-in visitor can still read the front page at /welcome without
+  // leaving their account.
+  if (location.pathname === '/welcome') {
+    return <Landing signedIn onOpenApp={() => navigate('/')} />
+  }
 
   return (
     <Layout>
