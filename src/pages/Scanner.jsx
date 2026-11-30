@@ -392,7 +392,9 @@ export default function Scanner() {
   }
 
   const reviewResults = (extraItems = []) => {
-    if (!captured) return
+    // A missing capture should not swallow the click: the plate can still be
+    // built from the detections, it just has no image to show.
+    const frame = captured || { url: null, width: 1, height: 1 }
     const seen = new Set()
     const items = []
     const unmatched = []
@@ -427,9 +429,9 @@ export default function Scanner() {
     for (const item of extraItems) items.push(item)
 
     setPendingScan({
-      imageDataUrl: captured.url,
-      width: captured.width,
-      height: captured.height,
+      imageDataUrl: frame.url,
+      width: frame.width,
+      height: frame.height,
       detections,
       items,
       unmatched,
