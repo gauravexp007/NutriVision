@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlertCircle, ArrowLeft, ArrowRight, CandlestickChart, Check, Eye, EyeOff, Leaf, Lock, Mail, User } from 'lucide-react'
 import { Button } from '../components/ui.jsx'
 import { useAuth } from '../store/AuthContext.jsx'
@@ -27,6 +27,7 @@ function GoogleMark() {
 
 export default function AuthPage({ onBack }) {
   const { signIn, signUp, signInWithGoogle, resetPassword, authErrorMessage } = useAuth()
+  const asideRef = useRef(null)
   const [mode, setMode] = useState('signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -37,6 +38,25 @@ export default function AuthPage({ onBack }) {
   const [notice, setNotice] = useState('')
 
   const isSignup = mode === 'signup'
+
+  // The brand photo drifts against the pointer, so the panel feels like a
+  // window rather than a flat colour block.
+  const drift = (event) => {
+    const el = asideRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const nx = (event.clientX - rect.left) / rect.width - 0.5
+    const ny = (event.clientY - rect.top) / rect.height - 0.5
+    el.style.setProperty('--px', `${nx * -20}px`)
+    el.style.setProperty('--py', `${ny * -20}px`)
+  }
+
+  const driftEnd = () => {
+    const el = asideRef.current
+    if (!el) return
+    el.style.setProperty('--px', '0px')
+    el.style.setProperty('--py', '0px')
+  }
 
   const switchMode = (next) => {
     setMode(next)
@@ -107,11 +127,20 @@ export default function AuthPage({ onBack }) {
   return (
     <div className="min-h-screen bg-cream lg:grid lg:grid-cols-[1.02fr_1fr]">
       {/* Brand panel (desktop only) */}
-      <aside className="relative hidden overflow-hidden bg-forest lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <aside
+        ref={asideRef}
+        onMouseMove={drift}
+        onMouseLeave={driftEnd}
+        className="relative hidden overflow-hidden bg-forest lg:flex lg:flex-col lg:justify-between lg:p-12"
+      >
         <img
           src="/images/hero.jpg"
           alt=""
           aria-hidden="true"
+          style={{
+            transform: 'translate3d(var(--px, 0px), var(--py, 0px), 0) scale(1.1)',
+            transition: 'transform 600ms ease-out',
+          }}
           className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
         />
         <div className="relative">
