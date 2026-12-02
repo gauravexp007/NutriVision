@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { ScrollTrigger, usePageMotion } from '../lib/animate.js'
+import AuroraField from './AuroraField.jsx'
 import { cx } from '../lib/utils.js'
 import { useApp } from '../store/AppContext.jsx'
 import { useAuth } from '../store/AuthContext.jsx'
@@ -101,6 +102,10 @@ export default function Layout({ children }) {
 
   return (
     <div className="min-h-screen overflow-x-clip bg-cream">
+      {/* The same drifting colour wash as the front page, behind every page in
+          the app. Content sits above it, and cards stay opaque on top. */}
+      <AuroraField fixed />
+
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col border-r border-line bg-[#FCFAF5] px-5 py-6 lg:flex">
         <Logo />
@@ -191,7 +196,7 @@ export default function Layout({ children }) {
         </Link>
       </header>
 
-      <main className="lg:pl-[252px]">
+      <main className="relative z-10 lg:pl-[252px]">
         <div className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-16 lg:pt-9">
           <div key={location.pathname} ref={pageRef}>
             {children}
