@@ -14,6 +14,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react'
 import DetectionOverlay from '../components/DetectionOverlay.jsx'
+import FoodAnalysisPanel from '../components/FoodAnalysisPanel.jsx'
 import FoodItemEditor from '../components/FoodItemEditor.jsx'
 import FoodSearchDialog from '../components/FoodSearchDialog.jsx'
 import { MacroBar, NutrientGrid } from '../components/NutritionPanel.jsx'
@@ -410,6 +411,10 @@ export default function Results() {
             </div>
             <NutrientGrid totals={totals} units={profile.units} className="mt-4" />
           </Card>
+
+          {pendingScan.analysis?.foods?.length ? (
+            <FoodAnalysisPanel analysis={pendingScan.analysis} />
+          ) : null}
 
           {saveError ? (
             <p className="rounded-lg bg-[#FCF1EF] px-3 py-2 text-[12px] font-semibold text-[#7E3225]">{saveError}</p>
