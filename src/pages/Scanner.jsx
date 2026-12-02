@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import DetectionOverlay from '../components/DetectionOverlay.jsx'
+import FoodAnalysisPanel from '../components/FoodAnalysisPanel.jsx'
 import FoodSearchDialog from '../components/FoodSearchDialog.jsx'
 import FoodSamples from '../components/FoodSamples.jsx'
 import {
@@ -36,6 +37,7 @@ import {
   estimatePortion,
   loadDetectionModels,
 } from '../lib/detection.js'
+import { analyzeFoodPhoto } from '../lib/foodAnalysis.js'
 import { foodModelInfo } from '../lib/foodClassifier.js'
 import { ingredientsForItems, withIngredients } from '../lib/ingredients.js'
 import { categoryLabel, screenPhoto } from '../lib/moderation.js'
@@ -138,6 +140,12 @@ export default function Scanner() {
   const [safety, setSafety] = useState(() => guardStatus(null))
   const [safetyNotice, setSafetyNotice] = useState(null)
   const [screening, setScreening] = useState(false)
+  // Detailed reading of the photo from the server-side analysis: ingredients,
+  // salt, water, vitamins and minerals. Kept separate from on-device detection so
+  // one failing never hides the other.
+  const [analysis, setAnalysis] = useState(null)
+  const [analysisState, setAnalysisState] = useState('idle') // idle | running | ready | empty | error
+  const [analysisError, setAnalysisError] = useState('')
 
   const useOz = profile?.units === 'oz'
   const presets = useOz ? OZ_PRESETS : GRAM_PRESETS
@@ -166,6 +174,9 @@ export default function Scanner() {
       setRecognition(null)
       setWeightInput('')
       setDetectError('')
+      setAnalysis(null)
+      setAnalysisState('idle')
+      setAnalysisError('')
       frameRef.current = null
       setPendingScan(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -296,6 +307,9 @@ export default function Scanner() {
     setDetectError('')
     setManualItems([])
     setWeightInput('')
+    setAnalysis(null)
+    setAnalysisState('idle')
+    setAnalysisError('')
     frameRef.current = null
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -366,11 +380,33 @@ export default function Scanner() {
     setDetectError('')
     setDetections([])
     setRecognition(null)
+    setAnalysis(null)
+    setAnalysisError('')
+    setAnalysisState('running')
+
+    // The on-device models and the server-side photo analysis run at the same
+    // time: the local pass names the dish and draws its box, the analysis reads
+    // the ingredients, salt, water and micronutrients for the portion it sees.
+    const [ai, local] = await Promise.allSettled([
+      analyzeFoodPhoto(captured.url),
+      detectFood(frameRef.current),
+    ])
+
+    if (ai.status === 'fulfilled') {
+      setAnalysis(ai.value)
+      setAnalysisState(ai.value.foods.length ? 'ready' : 'empty')
+    } else {
+      setAnalysisState('error')
+      setAnalysisError(ai.reason?.message || 'The detailed photo analysis could not be completed.')
+    }
+
     try {
-      const { detections: found, recognition: guess } = await detectFood(frameRef.current)
-      // Nothing edible was found: reject the photo instead of letting it flow on
-      // to a nutrition page built from no evidence.
-      if (!found.some((det) => det.supported && det.foodId)) {
+      if (local.status === 'rejected') throw local.reason
+      const { detections: found, recognition: guess } = local.value
+      const analysisFoundFood = ai.status === 'fulfilled' && ai.value.foods.length > 0
+      // Nothing edible was found anywhere: reject the photo instead of letting it
+      // flow on to a nutrition page built from no evidence.
+      if (!found.some((det) => det.supported && det.foodId) && !analysisFoundFood) {
         rejectPhoto({
           kind: 'no-food',
           closest: guess?.name || null,
@@ -438,6 +474,7 @@ export default function Scanner() {
       source: mode === 'camera' ? 'camera' : 'upload',
       model: 'Trained food classifier + COCO-SSD',
       recognition,
+      analysis,
       plateWeight: enteredGrams,
     })
     navigate('/confirm')
@@ -489,7 +526,7 @@ export default function Scanner() {
           eyebrow="The food atelier"
           title="Scan a plate"
           accent="in fine detail"
-          subtitle="Use your camera or upload a photo. Detection runs in your browser — nothing is uploaded to a server, and no result is invented."
+          subtitle="Use your camera or upload a photo. Dish recognition runs on your device, and the photo is also analysed for its ingredients, salt, water, vitamins and minerals."
         />
         <div className="flex items-center gap-2">
           <ModelBadge state={modelState} />
@@ -992,6 +1029,44 @@ export default function Scanner() {
           <FoodSamples />
         </div>
       </div>
+
+      {analysisState === 'running' ? (
+        <Card className="p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-[12.5px] font-semibold text-moss">
+            <Loader2 size={14} className="animate-spin" /> Reading the photo for ingredients, salt, water
+            and micronutrients…
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 w-full" />
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {analysisState === 'ready' ? <FoodAnalysisPanel analysis={analysis} /> : null}
+
+      {analysisState === 'empty' ? (
+        <Card className="border-[#E6D6AE] bg-[#FBF6E7] p-4">
+          <p className="text-[12.5px] font-bold text-[#7E5F1C]">The photo analysis saw no food</p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-[#7E5F1C]">
+            {analysis?.notes ||
+              'No dish could be read in this photo, so no ingredient or nutrient breakdown was produced.'}
+          </p>
+        </Card>
+      ) : null}
+
+      {analysisState === 'error' ? (
+        <Card className="border-[#E6D6AE] bg-[#FBF6E7] p-4">
+          <p className="text-[12.5px] font-bold text-[#7E5F1C]">
+            The detailed photo analysis is unavailable
+          </p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-[#7E5F1C]">
+            {analysisError} Detection on your device still works, so the dish recognition above is
+            unaffected; retry with “Detect again” to ask for the breakdown once more.
+          </p>
+        </Card>
+      ) : null}
 
       <FoodSearchDialog
         open={manualOpen}
