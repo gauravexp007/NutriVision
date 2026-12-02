@@ -1,0 +1,159 @@
+/* ---------------------------------------------------------------------------
+   Soft moving gradient backdrop
+
+   Five wide, pale colour washes drift slowly behind the page content. Each one
+   is a radial gradient that fades to transparent — not a blurred box — so there
+   is no filter to re-rasterise every frame: the compositor only moves a layer
+   on the GPU. (A `blur()`ed element inside the 3D hero is also what used to
+   draw as its square box around the round plates.)
+
+   The layer sits behind everything (z-index 0, pointer-events none) and holds
+   still for anyone who prefers reduced motion.
+   ------------------------------------------------------------------------- */
+
+.aurora {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+}
+
+.aurora--fixed {
+  position: fixed;
+}
+
+.aurora-blob {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  opacity: 0.55;
+  will-change: transform;
+  animation: auroraDrift 30s ease-in-out infinite alternate;
+}
+
+/* Sage — upper left */
+.aurora-blob--sage {
+  left: -20%;
+  top: -26%;
+  height: 52vmax;
+  width: 52vmax;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(178, 222, 184, 0.92) 0%,
+    rgba(178, 222, 184, 0.42) 48%,
+    rgba(178, 222, 184, 0) 70%
+  );
+  animation-duration: 33s;
+}
+
+/* Lime — upper right, its own rhythm */
+.aurora-blob--lime {
+  right: -18%;
+  top: -20%;
+  height: 46vmax;
+  width: 46vmax;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(219, 244, 172, 0.9) 0%,
+    rgba(219, 244, 172, 0.38) 50%,
+    rgba(219, 244, 172, 0) 72%
+  );
+  animation-name: auroraDriftAlt;
+  animation-duration: 27s;
+  animation-delay: -6s;
+}
+
+/* Blush — lower left */
+.aurora-blob--blush {
+  left: -22%;
+  bottom: -30%;
+  height: 50vmax;
+  width: 50vmax;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(248, 209, 199, 0.85) 0%,
+    rgba(248, 209, 199, 0.34) 50%,
+    rgba(248, 209, 199, 0) 72%
+  );
+  animation-name: auroraDriftAlt;
+  animation-duration: 36s;
+  animation-delay: -14s;
+}
+
+/* Sand — lower right */
+.aurora-blob--sand {
+  right: -20%;
+  bottom: -28%;
+  height: 48vmax;
+  width: 48vmax;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(246, 226, 184, 0.85) 0%,
+    rgba(246, 226, 184, 0.32) 52%,
+    rgba(246, 226, 184, 0) 72%
+  );
+  animation-duration: 31s;
+  animation-delay: -9s;
+}
+
+/* Aqua — drifting through the middle */
+.aurora-blob--aqua {
+  left: 50%;
+  top: 50%;
+  height: 40vmax;
+  width: 40vmax;
+  margin-left: -20vmax;
+  margin-top: -20vmax;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(198, 232, 227, 0.8) 0%,
+    rgba(198, 232, 227, 0.3) 52%,
+    rgba(198, 232, 227, 0) 72%
+  );
+  animation-name: auroraDriftAlt;
+  animation-duration: 42s;
+  animation-delay: -20s;
+}
+
+@keyframes auroraDrift {
+  0% {
+    transform: translate3d(-3%, 2%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, -8%, 0) scale(1.14);
+  }
+  100% {
+    transform: translate3d(-5%, 7%, 0) scale(0.94);
+  }
+}
+
+@keyframes auroraDriftAlt {
+  0% {
+    transform: translate3d(4%, -2%, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-7%, 7%, 0) scale(0.92);
+  }
+  100% {
+    transform: translate3d(3%, -6%, 0) scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob {
+    animation: none;
+  }
+}
+
+/* Nearly opaque under the photo, because the plate photo is multiplied onto its
+   backdrop: this cream disc keeps the drifting wash from tinting the food. */
+.hero-plate-glow {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(246, 241, 229, 0.97) 0%,
+    rgba(241, 233, 216, 0.88) 56%,
+    rgba(239, 231, 214, 0) 76%
+  );
+}

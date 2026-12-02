@@ -8,6 +8,7 @@ import { AppProvider } from './store/AppContext.jsx'
 import { AuthLoading } from './pages/Auth.jsx'
 import 'lenis/dist/lenis.css'
 import './index.css'
+import './aurora.css'
 
 // Smooth scrolling for the whole document. Lenis wraps native scroll, so
 // position: sticky, anchor links and keyboard scrolling keep working, and it
