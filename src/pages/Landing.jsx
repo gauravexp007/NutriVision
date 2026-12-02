@@ -270,13 +270,18 @@ export default function Landing({ onSignIn }) {
             >
               <div data-tilt data-depth={photo.depth} className="relative h-full w-full">
                 <div data-float className="relative h-full w-full">
-                  <span className="absolute inset-0 -z-10 rounded-full bg-[#efe7d6]/70 blur-[18px]" />
-                  <span className="relative block h-full w-full overflow-hidden rounded-full bg-white shadow-[0_26px_50px_-26px_rgba(20,40,28,0.55)] ring-1 ring-gilt/25">
+                  <span className="hero-plate-glow absolute -inset-2 -z-10 rounded-full" />
+                  <span className="hero-plate-disc relative block h-full w-full shadow-[0_26px_50px_-26px_rgba(20,40,28,0.55)] ring-1 ring-gilt/25">
                     <img
                       src={photo.src}
                       alt={photo.alt}
+                      width={512}
+                      height={512}
                       loading={index < 2 ? 'eager' : 'lazy'}
-                      className="h-full w-full scale-[1.06] object-cover mix-blend-multiply"
+                      decoding="async"
+                      fetchPriority={index === 0 ? 'high' : 'auto'}
+                      draggable={false}
+                      className="scale-[1.06] object-cover mix-blend-multiply"
                     />
                   </span>
                   {photo.label && photo.kcal ? (
@@ -309,7 +314,7 @@ export default function Landing({ onSignIn }) {
               className="mx-auto mt-5 max-w-[490px] text-[13.5px] leading-relaxed text-muted sm:text-[15px]"
             >
               Photograph a meal and NutriVision names it, weighs it, and lays out the energy, the
-              macros and 17 vitamins and minerals — with the whole scan happening on your device.
+              macros and 17 vitamins and minerals — recognised right here in your browser.
             </p>
             <div
               data-hero-copy
@@ -346,12 +351,16 @@ export default function Landing({ onSignIn }) {
                 >
                   <div data-tilt data-depth={16 + index * 8} className="h-full w-full">
                     <div data-float className="h-full w-full">
-                      <span className="relative block h-full w-full overflow-hidden rounded-full bg-white shadow-[0_18px_34px_-20px_rgba(20,40,28,0.5)] ring-1 ring-gilt/25">
+                      <span className="hero-plate-disc relative block h-full w-full shadow-[0_18px_34px_-20px_rgba(20,40,28,0.5)] ring-1 ring-gilt/25">
                         <img
                           src={photo.src}
                           alt={photo.alt}
+                          width={512}
+                          height={512}
                           loading="eager"
-                          className="h-full w-full scale-[1.06] object-cover mix-blend-multiply"
+                          decoding="async"
+                          draggable={false}
+                          className="scale-[1.06] object-cover mix-blend-multiply"
                         />
                       </span>
                     </div>
@@ -365,7 +374,7 @@ export default function Landing({ onSignIn }) {
               className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted"
             >
               <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck size={12} className="text-moss" /> Photos never leave the browser
+                <ShieldCheck size={12} className="text-moss" /> Recognition runs on your device
               </span>
               <span className="hidden h-1 w-1 rounded-full bg-line sm:block" />
               <span>USDA reference values</span>

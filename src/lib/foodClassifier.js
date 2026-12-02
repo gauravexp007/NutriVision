@@ -7,7 +7,8 @@ import { CLASS_TO_FOOD, prettyLabel } from '../data/dishModel.js'
  * head that was trained in this project on the full Food-101 collection
  * (69,690 training photographs across all 101 dish classes). The head's weights
  * are shipped with the app in /public/models/food, so recognition runs entirely
- * on the device: the photo never leaves the browser.
+ * on the device. (The separate detailed breakdown on the scanner does send the
+ * compressed frame to /api/analyze-food for ingredients and micronutrients.)
  *
  * Held-out accuracy of the shipped head is reported in `meta` and shown in the
  * interface so users can see how reliable a prediction is.
