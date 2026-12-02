@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
+import AuroraField from '../components/AuroraField.jsx'
 import { getFood } from '../data/foods.js'
 import { gsap, prefersReducedMotion, setupMotion } from '../lib/animate.js'
 import { cx } from '../lib/utils.js'
@@ -229,6 +230,10 @@ export default function Landing({ onSignIn }) {
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip bg-cream">
+      {/* Soft gradient wash behind the plates. The hero section is positioned
+          above it, so the food and copy stay crisp while the colour drifts. */}
+      <AuroraField fixed />
+
       <header className="sticky top-0 z-40 border-b border-line/70 bg-cream/90 backdrop-blur">
         <div className="mx-auto flex h-[74px] w-full max-w-[1220px] items-center justify-between gap-4 px-5 sm:px-8">
           <span className="focus-ring rounded-lg" aria-label="NutriVision">
