@@ -16,6 +16,26 @@ import { CLASS_TO_FOOD, prettyLabel } from '../data/dishModel.js'
 
 const MODEL_DIR = '/models/food'
 const INPUT_DIM = 1280
+// The encoder resizes whatever it is given to 224 × 224 internally. Scaling the
+// frame down with the browser's own scaler first means TF uploads 224² pixels
+// rather than the full 720 px canvas, and skips its own resize pass — the same
+// prediction for a fraction of the pixel work, on every scan and every crop.
+const INPUT_SIZE = 224
+let inputCanvas = null
+
+/** Reusable 224 px square input for the encoder. */
+function encoderInput(image) {
+  const width = image.videoWidth || image.naturalWidth || image.width || 0
+  const height = image.videoHeight || image.naturalHeight || image.height || 0
+  if (width === INPUT_SIZE && height === INPUT_SIZE) return image
+  if (!inputCanvas) {
+    inputCanvas = document.createElement('canvas')
+    inputCanvas.width = INPUT_SIZE
+    inputCanvas.height = INPUT_SIZE
+  }
+  inputCanvas.getContext('2d').drawImage(image, 0, 0, INPUT_SIZE, INPUT_SIZE)
+  return inputCanvas
+}
 
 let statePromise = null
 let state = null
@@ -157,11 +177,13 @@ export function isFoodModelReady() {
 
 /**
  * Classify a single already-cropped image (canvas, image or video element).
- * @returns {Promise<Array<{label: string, name: string, foodId: string|null, probability: number}>>}
+ * @returns {Promise<Array<{label: string, name: string, foodId: string|null, probability: number}>>
  */
 export async function predictFood(image, { topK = 3 } = {}) {
   const model = await loadFoodModel()
-  const tensor = model.tf.browser.fromPixels(image)
+  // No await between the draw and the read: the scratch canvas is shared, and
+  // crop classifications running side by side cannot interleave here.
+  const tensor = model.tf.browser.fromPixels(encoderInput(image))
   let embedding
   try {
     embedding = model.encoder.infer(tensor, true)

@@ -30,6 +30,23 @@ export const SENSITIVE_THRESHOLDS = {
 }
 
 let modelPromise = null
+let inputCanvas = null
+
+/**
+ * The classifier reads a 224 px square. Drawing the frame down with the
+ * browser's own scaler first means TF uploads 224² pixels and starts the model
+ * straight away, instead of pushing the full 720 px frame through WebGL and then
+ * resizing it on the GPU.
+ */
+function classifierInput(canvas) {
+  if (!inputCanvas) {
+    inputCanvas = document.createElement('canvas')
+    inputCanvas.width = IMAGE_SIZE
+    inputCanvas.height = IMAGE_SIZE
+  }
+  inputCanvas.getContext('2d').drawImage(canvas, 0, 0, IMAGE_SIZE, IMAGE_SIZE)
+  return inputCanvas
+}
 
 /** Load and cache the classifier. The weights are static files in the app. */
 export function loadModerationModel() {
@@ -65,11 +82,12 @@ export function isModerationReady() {
 export async function screenPhoto(canvas) {
   const model = await loadModerationModel()
   const logits = tf.tidy(() => {
-    const pixels = tf.browser.fromPixels(canvas)
-    // Same preprocessing the model was trained and packaged with.
+    // Same preprocessing the model was trained and packaged with. The draw and
+    // the read happen without an await between them, so the shared scratch
+    // canvas can never be overwritten by a second check mid-read.
+    const pixels = tf.browser.fromPixels(classifierInput(canvas))
     const normalized = pixels.toFloat().div(255)
-    const resized = tf.image.resizeBilinear(normalized, [IMAGE_SIZE, IMAGE_SIZE], true)
-    return model.predict(resized.reshape([1, IMAGE_SIZE, IMAGE_SIZE, 3]))
+    return model.predict(normalized.reshape([1, IMAGE_SIZE, IMAGE_SIZE, 3]))
   })
 
   let values
