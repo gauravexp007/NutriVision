@@ -5,7 +5,9 @@ get the detected foods, an approximate portion for each, and a nutrition breakdo
 before saving. Saved meals feed a daily dashboard, meal history and trend charts.
 
 Everything runs in the browser: the detector, portion estimation, nutrition maths and storage.
-There is no account, no upload of your photos, and no invented results.
+There is no account and no invented results. Dish recognition runs on the device; the detailed
+breakdown (ingredients, salt, water, vitamins, minerals) sends the compressed frame to
+`/api/analyze-food`, which calls Google Gemini with a key that stays on the server.
 
 ---
 
@@ -118,7 +120,8 @@ mapping → 5. portion estimate → 6. nutrition lookup → 7. totals → 8. rev
 
 That keeps the whole thing runnable and demonstrable with `npm install && npm run dev` — no Python
 service, model weights, database or key management to provision, and no route through which meal
-photos leave the device. The trade-offs are real and worth stating:
+photos leave the device — except the optional detailed breakdown, which is sent to the server for
+analysis. The trade-offs are real and worth stating:
 
 - COCO-SSD recognises far fewer foods than a purpose-trained YOLOv8 food model would.
 - There is no cross-device sync and no account; storage is per-browser.
