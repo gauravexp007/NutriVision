@@ -249,8 +249,8 @@ export default function Results() {
                 <ShieldAlert size={14} /> Nothing recognised in this image
               </p>
               <p className="mt-1 text-[11.5px] leading-relaxed text-[#7E3225]/80">
-                The model found no food. This is common for mixed dishes and home cooking. Add the items
-                yourself to continue.
+                The model found no supported food. This is common for mixed dishes and home cooking. Add the
+                items yourself to continue.
               </p>
             </Card>
           ) : null}
