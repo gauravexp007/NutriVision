@@ -249,8 +249,8 @@ export default function Results() {
                 <ShieldAlert size={14} /> Nothing recognised in this image
               </p>
               <p className="mt-1 text-[11.5px] leading-relaxed text-[#7E3225]/80">
-                The model found no supported food. This is common for mixed dishes and home cooking. Add the
-                items yourself to continue.
+                The model found no food. This is common for mixed dishes and home cooking. Add the items
+                yourself to continue.
               </p>
             </Card>
           ) : null}
@@ -366,7 +366,7 @@ export default function Results() {
                 {ingredientRows.map(({ item, list, allergens }) => (
                   <div key={item.id}>
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="truncate text-[17px] font-bold text-ink sm:text-[18px]">
+                      <p className="truncate text-[20px] font-bold text-ink sm:text-[22px]">
                         <span className="mr-1">{item.emoji}</span>
                         {item.name}
                       </p>
