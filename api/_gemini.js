@@ -91,7 +91,8 @@ Rules:
 - "vitamins" and "minerals": the notable micronutrients for the portion, with unit (mg, µg, IU) and percentDailyValue against the US FDA Daily Value for a 2,000 kcal diet. Include at least the vitamins and minerals the food is a meaningful source of.
 - "confidence": how sure you are of the identification, per food.
 - "notes": one or two sentences on anything that limits accuracy (hidden ingredients, sauces, uncertain scale). Leave it empty if nothing applies.
-- Never invent values. If the photo does not clearly show food, return an empty "foods" array and explain why in "notes".`
+- Never invent values.
+- Decide first whether the photo actually shows edible food. A person, an animal, a room, a document, a screenshot, a drawing, packaging, an empty plate or any other object is not food: return an empty "foods" array and explain in "notes" what the photo really shows. Never name a dish from the plate, the table, the setting or the person — only from food you can actually see.`
 
 function clampNumber(value, { min = 0, max = 1_000_000 } = {}) {
   const n = Number(value)
@@ -215,9 +216,16 @@ export async function analyseFoodPhoto(dataUrl, { apiKey, model = DEFAULT_MODEL,
     } catch {
       // Non-JSON error body; keep the generic message.
     }
+    // A rejected key is a configuration problem, not a busy service: say so
+    // plainly instead of passing Google's wording through to the interface.
+    const keyRejected = response.status === 401 || response.status === 403
+    if (keyRejected) {
+      message =
+        'The Gemini API key on the server was rejected. Set a valid GEMINI_API_KEY and redeploy.'
+    }
     const error = new Error(message)
     error.status = response.status === 429 ? 429 : 502
-    error.code = response.status === 429 ? 'rate_limited' : 'upstream'
+    error.code = keyRejected ? 'bad_api_key' : response.status === 429 ? 'rate_limited' : 'upstream'
     error.upstreamStatus = response.status
     throw error
   }
