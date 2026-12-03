@@ -100,7 +100,7 @@ export default function FoodAnalysisPanel({ analysis, className = '' }) {
         ].map(([label, value]) => (
           <div key={label}>
             <p className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-muted">{label}</p>
-            <p className="text-[14px] font-bold tabular-nums text-ink">{value}</p>
+            <p className="font-luxe text-[22px] font-semibold leading-none tabular-nums text-forest">{value}</p>
           </div>
         ))}
       </div>
@@ -111,10 +111,10 @@ export default function FoodAnalysisPanel({ analysis, className = '' }) {
           return (
             <div key={`${food.name}-${index}`} className="py-3.5 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-[15px] font-bold text-ink">
+                <p className="font-luxe text-[26px] font-semibold leading-tight text-forest sm:text-[30px]">
                   {food.name}
                   {food.estimatedGrams ? (
-                    <span className="ml-2 whitespace-nowrap text-[11.5px] font-semibold text-muted">
+                    <span className="ml-2 whitespace-nowrap align-middle text-[14px] font-semibold tracking-normal text-muted">
                       ≈ {food.estimatedGrams} g
                     </span>
                   ) : null}
@@ -128,12 +128,12 @@ export default function FoodAnalysisPanel({ analysis, className = '' }) {
               <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:grid-cols-5 lg:grid-cols-9">
                 {macroTiles(food).map((tile) => (
                   <div key={tile.label} className="rounded-lg border border-line bg-white px-2 py-1.5">
-                    <p className="truncate text-[9px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
                       {tile.label}
                     </p>
-                    <p className="text-[12.5px] font-bold tabular-nums text-ink">
+                    <p className="mt-0.5 text-[24px] font-bold leading-none tabular-nums text-ink">
                       {tile.value}
-                      <span className="ml-0.5 text-[10px] font-semibold text-muted">{tile.unit}</span>
+                      <span className="ml-0.5 text-[12px] font-semibold text-muted">{tile.unit}</span>
                     </p>
                   </div>
                 ))}

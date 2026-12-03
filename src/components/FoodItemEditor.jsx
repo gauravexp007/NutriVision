@@ -19,7 +19,9 @@ export default function FoodItemEditor({ item, onChange, onRemove, units = 'g', 
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className="truncate text-[14.5px] font-bold text-ink">{item.name}</p>
+            <p className="truncate font-luxe text-[21px] font-semibold leading-tight text-forest sm:text-[23px]">
+              {item.name}
+            </p>
             {typeof item.confidence === 'number' ? (
               <Tooltip label={`Detection confidence from the model on this image: ${item.confidence}%`}>
                 <span className="cursor-help rounded-full bg-sand px-1.5 py-0.5 text-[10px] font-semibold text-muted">
@@ -97,7 +99,9 @@ function Metric({ label, value, emphasis }) {
   return (
     <div className={cx('text-center sm:text-left')}>
       <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</p>
-      <p className={cx('text-[15px] font-bold tabular-nums', emphasis ? 'text-forest' : 'text-ink')}>{value}</p>
+      <p className={cx('text-[21px] font-bold leading-none tabular-nums', emphasis ? 'text-forest' : 'text-ink')}>
+        {value}
+      </p>
     </div>
   )
 }
