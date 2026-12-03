@@ -37,6 +37,7 @@ import {
   estimatePortion,
   loadDetectionModels,
 } from '../lib/detection.js'
+import { itemsFromAnalysis } from '../lib/analysisItems.js'
 import { analyzeFoodPhoto } from '../lib/foodAnalysis.js'
 import { foodModelInfo } from '../lib/foodClassifier.js'
 import { ingredientsForItems, withIngredients } from '../lib/ingredients.js'
@@ -435,8 +436,12 @@ export default function Scanner() {
     const items = []
     const unmatched = []
     const portions = portionsForDetections({ detections, captured, plateGrams: enteredGrams })
+    // The photo reading names the food exactly and carries its own nutrient
+    // figures for the portion it saw, so it becomes the plate whenever it found
+    // something. The local detections stay on as boxes and confidence chips.
+    const analysed = itemsFromAnalysis(analysis)
 
-    for (const det of detections) {
+    for (const det of analysed.length ? [] : detections) {
       const portion = portions.get(det.id)
       const food = portion?.food || null
       if (food) {
@@ -462,7 +467,8 @@ export default function Scanner() {
       }
     }
 
-    for (const item of extraItems) items.push(item)
+    for (const item of analysed) items.push(item)
+    for (const item of extraItems) if (!items.some((i) => i.name === item.name)) items.push(item)
 
     setPendingScan({
       imageDataUrl: frame.url,
@@ -472,7 +478,9 @@ export default function Scanner() {
       items,
       unmatched,
       source: mode === 'camera' ? 'camera' : 'upload',
-      model: 'Trained food classifier + COCO-SSD',
+      model: analysis?.foods?.length
+        ? `Photo reading (${analysis.model || 'vision model'}) + on-device detector`
+        : 'Trained food classifier + COCO-SSD',
       recognition,
       analysis,
       plateWeight: enteredGrams,
@@ -947,11 +955,12 @@ export default function Scanner() {
           ) : null}
 
           {/* Detected summary */}
-          {detections.length > 0 || manualItems.length > 0 ? (
+          {detections.length > 0 || manualItems.length > 0 || analysisState === 'ready' ? (
             <div className="mt-4 rounded-xl border border-line bg-sand/40 p-3.5">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[12px] font-bold text-ink">
-                  {supportedCount} recognised food{supportedCount === 1 ? '' : 's'}
+                  {analysis?.foods?.length || supportedCount} recognised food
+                  {(analysis?.foods?.length || supportedCount) === 1 ? '' : 's'}
                   {manualItems.length ? ` · ${manualItems.length} added manually` : ''}
                 </p>
                 <Badge tone="lime">
