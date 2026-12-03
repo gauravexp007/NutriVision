@@ -50,8 +50,10 @@ export default function Results() {
     () =>
       items.map((item) => ({
         item,
-        list: ingredientsFor(item.foodId, item.grams, item.name),
-        allergens: allergensFor(item.foodId),
+        list: item.ingredients?.length
+          ? item.ingredients
+          : ingredientsFor(item.foodId, item.grams, item.name),
+        allergens: item.allergens?.length ? item.allergens : allergensFor(item.foodId),
       })),
     [items],
   )
@@ -364,7 +366,7 @@ export default function Results() {
                 {ingredientRows.map(({ item, list, allergens }) => (
                   <div key={item.id}>
                     <div className="flex items-baseline justify-between gap-2">
-                      <p className="truncate text-[14px] font-bold text-ink">
+                      <p className="truncate text-[17px] font-bold text-ink sm:text-[18px]">
                         <span className="mr-1">{item.emoji}</span>
                         {item.name}
                       </p>
