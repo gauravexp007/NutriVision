@@ -82,11 +82,12 @@ const SCHEMA = {
 const PROMPT = `You are a food-composition analyst. Look at this photograph of food and report what is actually visible.
 
 Rules:
+- Identify the food exactly. Name the specific dish or variety a person would order or shop for ("Margherita pizza", "grilled salmon fillet", "chicken biryani"), never a broad category ("pizza", "fish", "rice dish") when the photo shows more. If the packaging or the plate makes the exact product clear, use that name. Use the common English name that matches how the food appears in USDA FoodData Central composition data, so the figures below describe the same food you named.
 - List each distinct food on the plate as its own entry in "foods", most prominent first. Do not add foods that are not visible.
 - Estimate the portion weight in grams for each food from the visual cues (plate size, cutlery, the food itself). Use a realistic serving if the scale is impossible to judge.
 - Give the nutrients for THAT portion, not per 100 g:
   kcal (kcal), protein/carbs/fat/fiber/sugar (g), salt (g), sodium (mg), water (g).
-  Base the figures on standard food-composition data (USDA FoodData Central). If a value is genuinely unknown, omit it rather than guessing zero.
+  Look up that exact food in standard food-composition data (USDA FoodData Central) and scale those published values to the portion; do not estimate the energy from the ingredients you guessed, and do not report a per-100 g figure as if it were the portion. If a value is genuinely unknown, omit it rather than guessing zero.
 - "ingredients": the components that make up the dish as visible or as its standard preparation, each with the grams it contributes to the portion. Keep the grams summing roughly to estimatedGrams.
 - "vitamins" and "minerals": the notable micronutrients for the portion, with unit (mg, µg, IU) and percentDailyValue against the US FDA Daily Value for a 2,000 kcal diet. Include at least the vitamins and minerals the food is a meaningful source of.
 - "confidence": how sure you are of the identification, per food.

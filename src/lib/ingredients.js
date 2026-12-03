@@ -65,6 +65,19 @@ export function allergensFor(foodId) {
   return ALLERGEN_ORDER.filter((label) => found.has(label))
 }
 
+/** Allergens implied by a plain list of ingredient names. */
+export function allergensForIngredients(names = []) {
+  const found = new Set()
+  for (const raw of names) {
+    const name = String(raw || '')
+    for (const rule of RULES) {
+      if (rule.except && rule.except.test(name)) continue
+      if (rule.pattern.test(name)) found.add(rule.label)
+    }
+  }
+  return ALLERGEN_ORDER.filter((label) => found.has(label))
+}
+
 /** Every distinct ingredient across a set of meal items, with total grams. */
 export function ingredientsForItems(items = []) {
   const map = new Map()
@@ -94,8 +107,11 @@ export function allergensForItems(items = []) {
 export function withIngredients(item) {
   return {
     ...item,
-    ingredients: ingredientsFor(item.foodId, item.grams, item.name),
-    allergens: allergensFor(item.foodId),
+    // A photo reading already carries the ingredients it saw; keep those rather
+    // than replacing them with the reference recipe of a similar dish.
+    ingredients: item.ingredients?.length
+      ? item.ingredients
+      : ingredientsFor(item.foodId, item.grams, item.name),
+    allergens: item.allergens?.length ? item.allergens : allergensFor(item.foodId),
   }
 }
-
