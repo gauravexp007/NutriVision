@@ -2,6 +2,7 @@ import { FOOD_BY_ID } from '../data/foods.js'
 import { CLASS_TO_FOOD } from '../data/dishModel.js'
 import { clamp, round } from './utils.js'
 import { cropFromImage, loadFoodModel, predictFood } from './foodClassifier.js'
+import { pendingPhotoAnalysis } from './foodAnalysis.js'
 
 /**
  * Detection module.
@@ -19,6 +20,11 @@ import { cropFromImage, loadFoodModel, predictFood } from './foodClassifier.js'
  * Every number shown comes from those models plus the local nutrition table.
  * Nothing is randomised, and anything the models do not recognise is reported
  * as unrecognised instead of being guessed.
+ *
+ * Neither model can say "this is not food at all": the dish classifier always
+ * names its closest class. The scanner therefore starts the server-side photo
+ * analysis at the same time, and that whole-photo verdict decides whether a
+ * local guess is a meal — a photo of a room must not come back as a dish.
  */
 
 let modelPromise = null
@@ -153,6 +159,15 @@ const MIN_SCORE = 0.4
 // in the high 80s, so a low floor still yields usable suggestions; anything
 // below it is reported as "not recognised" rather than guessed.
 export const RECOGNITION_FLOOR = 0.12
+// When the photo analysis cannot answer there is no whole-photo check, so a
+// local guess has to be strong to be shown. A detector box around a known food
+// is decent evidence; a whole-frame dish guess only counts when the classifier
+// is genuinely sure.
+const LOCAL_ONLY_DETECTOR_FLOOR = 40
+const LOCAL_ONLY_CLASSIFIER_FLOOR = 60
+// Never hold the local result hostage to a slow analysis call: if the server has
+// not answered in this long, the confident-local-only rules decide instead.
+const ANALYSIS_WAIT_MS = 12000
 const EXTRA_MIN = 0.2
 const EXTRA_RELATIVE = 0.6
 // Each crop is a separate encoder pass, so only the largest candidate boxes are
@@ -170,6 +185,30 @@ export const RECOGNISABLE_DISHES = [...new Set(Object.values(CLASS_TO_FOOD))]
   .map((id) => FOOD_BY_ID[id]?.name)
   .filter(Boolean)
   .sort((a, b) => a.localeCompare(b))
+
+/**
+ * The server-side analysis the scanner started for this same photo.
+ * 'food' and 'empty' are its answer about whether the photo holds food;
+ * 'unknown' means it did not answer (no key, no network, rate limited).
+ */
+async function photoVerdict() {
+  const pending = pendingPhotoAnalysis()
+  if (!pending) return 'unknown'
+  let timer = null
+  try {
+    const analysis = await Promise.race([
+      pending,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), ANALYSIS_WAIT_MS)
+      }),
+    ])
+    return Array.isArray(analysis?.foods) && analysis.foods.length ? 'food' : 'empty'
+  } catch {
+    return 'unknown'
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 
 /**
  * Run recognition on an image/canvas/video element.
@@ -276,10 +315,26 @@ export async function detectFood(image, { threshold = MIN_SCORE } = {}) {
     }
   }
 
-  detections.sort((a, b) => b.confidence - a.confidence)
+  // Let the whole-photo verdict decide what survives. When it says the photo
+  // holds no food, the local guesses are dropped and the scan is rejected by the
+  // caller; when it could not answer, only confident local matches are kept.
+  const verdict = await photoVerdict()
+  if (verdict === 'empty') {
+    return { detections: [], width, height, recognition: null }
+  }
+  const usable =
+    verdict === 'food'
+      ? detections
+      : detections.filter((det) =>
+          det.source === 'coco-ssd'
+            ? det.confidence >= LOCAL_ONLY_DETECTOR_FLOOR
+            : det.confidence >= LOCAL_ONLY_CLASSIFIER_FLOOR,
+        )
+
+  usable.sort((a, b) => b.confidence - a.confidence)
 
   return {
-    detections,
+    detections: usable,
     width,
     height,
     recognition: top
