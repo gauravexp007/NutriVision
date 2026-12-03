@@ -19,7 +19,7 @@ export default function FoodItemEditor({ item, onChange, onRemove, units = 'g', 
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className="truncate font-luxe text-[21px] font-semibold leading-tight text-forest sm:text-[23px]">
+            <p className="truncate font-luxe text-[26px] font-semibold leading-tight text-forest sm:text-[30px]">
               {item.name}
             </p>
             {typeof item.confidence === 'number' ? (
@@ -99,7 +99,7 @@ function Metric({ label, value, emphasis }) {
   return (
     <div className={cx('text-center sm:text-left')}>
       <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</p>
-      <p className={cx('text-[21px] font-bold leading-none tabular-nums', emphasis ? 'text-forest' : 'text-ink')}>
+      <p className={cx('text-[26px] font-bold leading-none tabular-nums', emphasis ? 'text-forest' : 'text-ink')}>
         {value}
       </p>
     </div>
