@@ -103,20 +103,26 @@
   "waffles"
  ],
  "dim": 1280,
- "hidden": 512,
+ "hidden": 768,
  "normalize": true,
- "valTop1": 0.4439,
- "valTop3": 0.6249,
+ "valTop1": 0.4634,
+ "valTop3": 0.6472,
  "valSamples": 6060,
  "trainSamples": 69690,
- "testTop1": 0.4871,
- "testTop3": 0.6766,
+ "testTop1": 0.5017,
+ "testTop3": 0.6857,
  "testSamples": 25250,
- "testSubsetTop1": 0.4996,
- "testSubsetSamples": 18250,
- "previousTestTop1": 0.2087,
- "previousTestTop3": 0.3483,
+ "bestEpoch": 31,
+ "recipe": {
+  "mixupAlpha": 0,
+  "smoothing": 0.05,
+  "dropout": 0.3,
+  "baseLr": 0.001,
+  "epochs": 35,
+  "batch": 128
+ },
  "dataset": "Food-101 (full, 101 classes)",
  "evalSet": "Food-101 official test split",
- "trainedAt": "2026-11-28"
+ "trainedAt": "2026-12-04",
+ "trainSeconds": 349
 }

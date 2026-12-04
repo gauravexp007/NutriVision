@@ -537,7 +537,7 @@ export default function Scanner() {
           subtitle="Use your camera or upload a photo. Dish recognition runs on your device, and the photo is also analysed for its ingredients, salt, water, vitamins and minerals."
         />
         <div className="flex items-center gap-2">
-          <ModelBadge state={modelState} />
+          <ModelBadge state={modelState} info={modelInfo} />
           <Badge tone="outline">
             <Sparkles size={11} /> On-device food model
           </Badge>
@@ -1115,12 +1115,26 @@ export default function Scanner() {
   )
 }
 
-function ModelBadge({ state }) {
+function ModelBadge({ state, info }) {
   if (state === 'ready') {
+    // The accuracy is the head's measured score on Food-101's official test
+    // split, which no training run sees. Shown so a prediction can be judged
+    // against a real number instead of an implied certainty.
+    const exact = info?.testTop1 ? Math.round(info.testTop1 * 100) : null
+    const near = info?.testTop3 ? Math.round(info.testTop3 * 100) : null
     return (
-      <Badge tone="green">
-        <span className="h-1.5 w-1.5 rounded-full bg-moss" /> Food model ready
-      </Badge>
+      <span
+        title={
+          exact && near
+            ? `Trained on ${(info.trainSamples + info.valSamples).toLocaleString()} labelled Food-101 photos. On the ${info.testSamples.toLocaleString()} held-out test photos: ${exact}% exact, ${near}% in the top three.`
+            : undefined
+        }
+      >
+        <Badge tone="green">
+          <span className="h-1.5 w-1.5 rounded-full bg-moss" /> Food model ready
+          {exact ? ` · ${exact}% exact` : ''}
+        </Badge>
+      </span>
     )
   }
   if (state === 'error') {
