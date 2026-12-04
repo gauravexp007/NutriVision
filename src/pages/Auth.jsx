@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { AlertCircle, ArrowLeft, ArrowRight, CandlestickChart, Check, Eye, EyeOff, Leaf, Lock, Mail, User } from 'lucide-react'
+import AuthPlateField from '../components/AuthPlateField.jsx'
 import { Button } from '../components/ui.jsx'
 import { useAuth } from '../store/AuthContext.jsx'
 import { cx } from '../lib/utils.js'
@@ -143,6 +144,7 @@ export default function AuthPage({ onBack }) {
           }}
           className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
         />
+        <AuthPlateField />
         <div className="relative">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-forest">
