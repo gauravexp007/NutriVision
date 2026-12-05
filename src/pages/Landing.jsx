@@ -223,6 +223,187 @@ export default function Landing({ onSignIn }) {
     }
   }, [])
 
+  // The plates are physical. Press one and it lifts; move and it follows the
+  // cursor exactly; let go while still moving and it carries on with the throw,
+  // slowing under friction, turning slightly into the direction of travel and
+  // bouncing softly off the edges of the hero. It then settles where it was
+  // dropped and picks its own gentle float back up, so grabbing and releasing
+  // eases in and out instead of snapping.
+  useEffect(() => {
+    const scope = heroRef.current
+    if (!scope || prefersReducedMotion()) return undefined
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return undefined
+
+    const FRICTION = 3.1 // how fast a throw loses speed, per second
+    const REST = 9 // below this speed (px/s) the plate is considered at rest
+    const BOUNCE = 0.34 // how much speed an edge gives back
+
+    const items = Array.from(scope.querySelectorAll('[data-grab]'))
+      .map((grab) => ({
+        grab,
+        plate: grab.closest('[data-plate]'),
+        float: grab.querySelector('[data-float]'),
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        drag: null,
+        sample: { x: 0, y: 0, t: 0 },
+        bounds: null,
+        frame: 0,
+      }))
+      .filter((item) => item.plate && item.float)
+
+    if (!items.length) return undefined
+
+    document.querySelectorAll('.plate-grab').forEach((el) => {
+      el.dataset.grabbing = 'false'
+    })
+
+    const place = (item, rotation = 0) => {
+      gsap.set(item.grab, { x: item.x, y: item.y, rotation, force3D: true })
+    }
+
+    const settle = (item, duration = 0.75) => {
+      gsap.to(item.grab, { rotation: 0, duration, ease: 'power3.out' })
+    }
+
+    // The throw: keep the released velocity, bleed it off, hand back a little
+    // speed at every edge, and stop once the plate has come to rest.
+    const glide = (item) => {
+      let last = performance.now()
+      const step = (now) => {
+        const dt = Math.min((now - last) / 1000, 0.05)
+        last = now
+
+        const decay = Math.exp(-FRICTION * dt)
+        item.vx *= decay
+        item.vy *= decay
+        item.x += item.vx * dt
+        item.y += item.vy * dt
+
+        const b = item.bounds
+        if (b) {
+          if (item.x <= b.minX) {
+            item.x = b.minX
+            item.vx = Math.abs(item.vx) * BOUNCE
+          } else if (item.x >= b.maxX) {
+            item.x = b.maxX
+            item.vx = -Math.abs(item.vx) * BOUNCE
+          }
+          if (item.y <= b.minY) {
+            item.y = b.minY
+            item.vy = Math.abs(item.vy) * BOUNCE
+          } else if (item.y >= b.maxY) {
+            item.y = b.maxY
+            item.vy = -Math.abs(item.vy) * BOUNCE
+          }
+        }
+
+        place(item, gsap.utils.clamp(-12, 12, item.vx * 0.03))
+
+        if (Math.hypot(item.vx, item.vy) < REST) {
+          item.frame = 0
+          settle(item, 0.8)
+          return
+        }
+        item.frame = requestAnimationFrame(step)
+      }
+      item.frame = requestAnimationFrame(step)
+    }
+
+    items.forEach((item) => {
+      item.onDown = (event) => {
+        if (event.button !== 0) return
+
+        if (item.frame) {
+          cancelAnimationFrame(item.frame)
+          item.frame = 0
+        }
+
+        // Where this plate may still be placed: anywhere inside the hero, so a
+        // throw can never send it out of reach.
+        const rect = item.plate.getBoundingClientRect()
+        const stage = scope.getBoundingClientRect()
+        item.bounds = {
+          minX: item.x + (stage.left - rect.left),
+          maxX: item.x + (stage.right - rect.right),
+          minY: item.y + (stage.top - rect.top),
+          maxY: item.y + (stage.bottom - rect.bottom),
+        }
+        if (item.bounds.minX > item.bounds.maxX) {
+          item.bounds.minX = item.bounds.maxX = item.x
+        }
+        if (item.bounds.minY > item.bounds.maxY) {
+          item.bounds.minY = item.bounds.maxY = item.y
+        }
+
+        item.drag = { px: event.clientX, py: event.clientY, ox: item.x, oy: item.y }
+        item.sample = { x: event.clientX, y: event.clientY, t: performance.now() }
+        item.vx = 0
+        item.vy = 0
+        item.grab.dataset.grabbing = 'true'
+        item.grab.style.zIndex = '30'
+        item.grab.setPointerCapture?.(event.pointerId)
+        // Freeze the idle drift while the plate is held, so it sits still in
+        // the hand, and let it carry on from the same beat once released.
+        gsap.getTweensOf(item.float).forEach((tween) => tween.pause())
+        event.preventDefault()
+      }
+
+      item.onMove = (event) => {
+        if (!item.drag) return
+
+        const now = performance.now()
+        item.x = item.drag.ox + (event.clientX - item.drag.px)
+        item.y = item.drag.oy + (event.clientY - item.drag.py)
+
+        const dt = Math.max(now - item.sample.t, 8) / 1000
+        const stepX = (event.clientX - item.sample.x) / dt
+        const stepY = (event.clientY - item.sample.y) / dt
+        item.vx = item.vx * 0.68 + stepX * 0.32
+        item.vy = item.vy * 0.68 + stepY * 0.32
+        item.sample = { x: event.clientX, y: event.clientY, t: now }
+
+        place(item, gsap.utils.clamp(-8, 8, item.vx * 0.012))
+      }
+
+      item.onUp = () => {
+        if (!item.drag) return
+        item.drag = null
+        item.grab.dataset.grabbing = 'false'
+        item.grab.style.zIndex = ''
+        gsap.getTweensOf(item.float).forEach((tween) => tween.resume())
+
+        // A pointer that had already stopped before release throws nothing.
+        if (performance.now() - item.sample.t > 90) {
+          item.vx = 0
+          item.vy = 0
+        }
+        item.vx = gsap.utils.clamp(-2400, 2400, item.vx)
+        item.vy = gsap.utils.clamp(-2400, 2400, item.vy)
+
+        if (Math.hypot(item.vx, item.vy) > 45) glide(item)
+        else settle(item)
+      }
+
+      item.grab.addEventListener('pointerdown', item.onDown)
+      item.grab.addEventListener('pointermove', item.onMove)
+      item.grab.addEventListener('pointerup', item.onUp)
+      item.grab.addEventListener('pointercancel', item.onUp)
+    })
+
+    return () => {
+      items.forEach((item) => {
+        if (item.frame) cancelAnimationFrame(item.frame)
+        item.grab.removeEventListener('pointerdown', item.onDown)
+        item.grab.removeEventListener('pointermove', item.onMove)
+        item.grab.removeEventListener('pointerup', item.onUp)
+        item.grab.removeEventListener('pointercancel', item.onUp)
+      })
+    }
+  }, [])
+
   // Every reload should start the arrival from the beginning.
   useEffect(() => {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'
@@ -278,27 +459,32 @@ export default function Landing({ onSignIn }) {
               className={cx('pointer-events-none absolute z-10 hidden lg:block', photo.className)}
             >
               <div data-tilt data-depth={photo.depth} className="relative h-full w-full">
-                <div data-float className="relative h-full w-full">
-                  <span className="hero-plate-glow absolute -inset-2 -z-10 rounded-full" />
-                  <span className="hero-plate-disc relative block h-full w-full shadow-[0_26px_50px_-26px_rgba(20,40,28,0.55)] ring-1 ring-gilt/25">
-                    <img
-                      src={photo.src}
-                      alt={photo.alt}
-                      width={512}
-                      height={512}
-                      loading={index < 2 ? 'eager' : 'lazy'}
-                      decoding="async"
-                      fetchPriority={index === 0 ? 'high' : 'auto'}
-                      draggable={false}
-                      className="scale-[1.06] object-cover mix-blend-multiply"
-                    />
-                  </span>
-                  {photo.label && photo.kcal ? (
-                    <span className="absolute -bottom-2 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-line bg-cream px-2.5 py-1 text-[10px] font-bold text-ink shadow-sm sm:block">
-                      {photo.name} · {photo.kcal} kcal
-                      <span className="font-medium text-muted"> / 100 g</span>
+                {/* The plate itself is the handle: GSAP writes the drag offset
+                    here, so the parallax above it and the float inside it keep
+                    their own transforms untouched. */}
+                <div data-grab className="plate-grab pointer-events-auto relative h-full w-full">
+                  <div data-float className="relative h-full w-full">
+                    <span className="hero-plate-glow absolute -inset-2 -z-10 rounded-full" />
+                    <span className="hero-plate-disc relative block h-full w-full shadow-[0_26px_50px_-26px_rgba(20,40,28,0.55)] ring-1 ring-gilt/25">
+                      <img
+                        src={photo.src}
+                        alt={photo.alt}
+                        width={512}
+                        height={512}
+                        loading={index < 2 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        fetchPriority={index === 0 ? 'high' : 'auto'}
+                        draggable={false}
+                        className="scale-[1.06] object-cover mix-blend-multiply"
+                      />
                     </span>
-                  ) : null}
+                    {photo.label && photo.kcal ? (
+                      <span className="absolute -bottom-2 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-line bg-cream px-2.5 py-1 text-[10px] font-bold text-ink shadow-sm sm:block">
+                        {photo.name} · {photo.kcal} kcal
+                        <span className="font-medium text-muted"> / 100 g</span>
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </div>
