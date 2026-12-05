@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { AlertCircle, ArrowLeft, ArrowRight, CandlestickChart, Check, Eye, EyeOff, Leaf, Lock, Mail, User } from 'lucide-react'
 import AuthPlateField from '../components/AuthPlateField.jsx'
+import CursorAura from '../components/CursorAura.jsx'
 import { Button } from '../components/ui.jsx'
 import { useAuth } from '../store/AuthContext.jsx'
 import { cx } from '../lib/utils.js'
@@ -144,6 +145,7 @@ export default function AuthPage({ onBack }) {
           }}
           className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
         />
+        <CursorAura className="absolute inset-0" />
         <AuthPlateField />
         <div className="relative">
           <div className="flex items-center gap-2.5">
@@ -192,8 +194,9 @@ export default function AuthPage({ onBack }) {
       </aside>
 
       {/* Form panel */}
-      <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
-        <div className="w-full max-w-[400px]">
+      <main className="relative flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
+        <CursorAura className="absolute inset-0" />
+        <div className="relative w-full max-w-[400px]">
           {onBack ? (
             <button
               type="button"

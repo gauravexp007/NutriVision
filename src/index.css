@@ -409,3 +409,42 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Cursor aura — the colour wash that follows the pointer on the front page and
+   in the sign-in window. The layer's position and hue are CSS variables the
+   component eases toward the pointer once per frame, so the colour turns
+   smoothly without React re-rendering anything.
+--------------------------------------------------------------------------- */
+.cursor-aura__glow,
+.cursor-aura__core {
+  position: absolute;
+  display: block;
+  border-radius: 9999px;
+  left: calc(var(--aura-x, 0.5) * 100%);
+  top: calc(var(--aura-y, 0.38) * 100%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.cursor-aura__glow {
+  width: 96vmax;
+  height: 96vmax;
+  background: radial-gradient(
+    circle at 50% 50%,
+    hsl(var(--aura-hue, 98) 84% 60% / 0.2),
+    hsl(calc(var(--aura-hue, 98) + 42) 88% 65% / 0.1) 46%,
+    hsl(calc(var(--aura-hue, 98) + 96) 90% 68% / 0) 72%
+  );
+}
+
+.cursor-aura__core {
+  width: 42vmax;
+  height: 42vmax;
+  filter: blur(16px);
+  background: radial-gradient(
+    circle at 50% 50%,
+    hsl(calc(var(--aura-hue, 98) - 26) 92% 66% / 0.16),
+    hsl(calc(var(--aura-hue, 98) - 26) 92% 66% / 0) 68%
+  );
+}

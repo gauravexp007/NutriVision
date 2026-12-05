@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import AuroraField from '../components/AuroraField.jsx'
+import CursorAura from '../components/CursorAura.jsx'
 import { getFood } from '../data/foods.js'
 import { gsap, prefersReducedMotion, setupMotion } from '../lib/animate.js'
 import { cx } from '../lib/utils.js'
@@ -233,6 +234,9 @@ export default function Landing({ onSignIn }) {
       {/* Soft gradient wash behind the plates. The hero section is positioned
           above it, so the food and copy stay crisp while the colour drifts. */}
       <AuroraField fixed />
+      {/* A colour wash that trails the pointer, above the drifting aurora and
+          below the plates, so the photos keep their own colour. */}
+      <CursorAura />
 
       <header className="sticky top-0 z-40 border-b border-line/70 bg-cream/90 backdrop-blur">
         <div className="mx-auto flex h-[74px] w-full max-w-[1220px] items-center justify-between gap-4 px-5 sm:px-8">
