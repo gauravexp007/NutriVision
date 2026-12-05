@@ -450,6 +450,52 @@
 }
 
 /* ---------------------------------------------------------------------------
+   Button labels. The visible copy rises out of its line while a second copy
+   follows it up from below, so the words move inside the button instead of the
+   whole control shifting. Both copies share one grid cell, so the button keeps
+   its size and the extra copy is hidden from screen readers.
+--------------------------------------------------------------------------- */
+.lift-label {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: middle;
+  /* Room for descenders inside the clip, taken back from the layout. */
+  padding-block: 0.14em;
+  margin-block: -0.14em;
+}
+
+.lift-label > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+  transition:
+    transform 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 300ms ease;
+}
+
+.lift-label > span:last-child {
+  transform: translateY(115%);
+  opacity: 0;
+}
+
+button:hover .lift-label > span:first-child,
+a[href]:hover .lift-label > span:first-child {
+  transform: translateY(-115%);
+  opacity: 0;
+}
+
+button:hover .lift-label > span:last-child,
+a[href]:hover .lift-label > span:last-child {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift-label > span {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    Plates: a hover lift, and the lifted state they hold while being dragged.
    GSAP owns the drag position and the throw, so the only transforms here are
    the lift and the glow — a CSS transition, which is what makes the plate flow

@@ -79,6 +79,19 @@ export function buttonStyles(variant = 'primary', size = 'md', className) {
   )
 }
 
+/**
+ * A button label that rises out of its own line while a second copy follows it
+ * up on hover, so the words move instead of the whole button shifting.
+ */
+export function LiftLabel({ children, className }) {
+  return (
+    <span className={cx('lift-label', className)}>
+      <span>{children}</span>
+      <span aria-hidden="true">{children}</span>
+    </span>
+  )
+}
+
 export function Button({ variant = 'primary', size = 'md', className, children, ...rest }) {
   return (
     <button className={buttonStyles(variant, size, className)} {...rest}>

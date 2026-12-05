@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import AuroraField from '../components/AuroraField.jsx'
 import CursorAura from '../components/CursorAura.jsx'
+import { LiftLabel } from '../components/ui.jsx'
 import { getFood } from '../data/foods.js'
 import { gsap, prefersReducedMotion, setupMotion } from '../lib/animate.js'
 import { cx } from '../lib/utils.js'
@@ -40,7 +41,6 @@ const HERO_PHOTOS = [
     mobile: 'absolute left-[-18px] top-[4%] h-[86px] w-[86px]',
     from: { x: -1.15, y: -0.2 },
     depth: 30,
-    label: true,
   },
   {
     src: '/images/landing/pizza.jpg',
@@ -50,7 +50,6 @@ const HERO_PHOTOS = [
     mobile: 'absolute right-[-26px] top-[2%] h-[104px] w-[104px]',
     from: { x: 1.2, y: -0.35 },
     depth: 44,
-    label: true,
   },
   {
     src: '/images/landing/salmon.jpg',
@@ -60,7 +59,6 @@ const HERO_PHOTOS = [
     mobile: 'absolute left-[4%] bottom-[6%] h-[88px] w-[88px]',
     from: { x: -1.3, y: 0.55 },
     depth: 22,
-    label: false,
   },
   {
     src: '/images/landing/samosa.jpg',
@@ -70,7 +68,6 @@ const HERO_PHOTOS = [
     mobile: 'absolute right-[2%] bottom-[12%] h-[92px] w-[92px]',
     from: { x: 1.35, y: 0.5 },
     depth: 34,
-    label: true,
   },
   {
     src: '/images/landing/mango.jpg',
@@ -80,7 +77,6 @@ const HERO_PHOTOS = [
     mobile: 'hidden',
     from: { x: -0.5, y: -0.9 },
     depth: 16,
-    label: false,
   },
   {
     src: '/images/landing/pancakes.jpg',
@@ -90,7 +86,6 @@ const HERO_PHOTOS = [
     mobile: 'hidden',
     from: { x: 0.6, y: 1 },
     depth: 18,
-    label: false,
   },
 ]
 
@@ -268,6 +263,65 @@ export default function Landing({ onSignIn }) {
       gsap.to(item.grab, { rotation: 0, duration, ease: 'power3.out' })
     }
 
+    // The headline block is the plate's no-go area: a dish released on top of
+    // the words is eased back out on the shortest path, so being turned away
+    // reads as the plate flowing away rather than snapping.
+    const copyZone = scope.querySelector('[data-copy-zone]')
+    const flowOut = (item) => {
+      if (!copyZone) return false
+
+      const rect = item.plate.getBoundingClientRect()
+      const zone = copyZone.getBoundingClientRect()
+      const pad = 16
+      const left = zone.left - pad
+      const right = zone.right + pad
+      const top = zone.top - pad
+      const bottom = zone.bottom + pad
+
+      const over =
+        rect.right > left && rect.left < right && rect.bottom > top && rect.top < bottom
+      if (!over) return false
+
+      // The four ways out, closest first.
+      const exits = [
+        { x: left - rect.right, y: 0 },
+        { x: right - rect.left, y: 0 },
+        { x: 0, y: top - rect.bottom },
+        { x: 0, y: bottom - rect.top },
+      ].sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
+
+      const b = item.bounds
+      const clampX = (value) => (b ? gsap.utils.clamp(b.minX, b.maxX, value) : value)
+      const clampY = (value) => (b ? gsap.utils.clamp(b.minY, b.maxY, value) : value)
+
+      const proxy = {
+        x: item.x,
+        y: item.y,
+        rotation: Number(gsap.getProperty(item.grab, 'rotation')) || 0,
+      }
+      proxy.toX = clampX(item.x + exits[0].x)
+      proxy.toY = clampY(item.y + exits[0].y)
+      item.flow = proxy
+
+      gsap.to(proxy, {
+        x: proxy.toX,
+        y: proxy.toY,
+        rotation: 0,
+        duration: 0.95,
+        ease: 'power3.out',
+        overwrite: true,
+        onUpdate: () => {
+          item.x = proxy.x
+          item.y = proxy.y
+          place(item, proxy.rotation)
+        },
+        onComplete: () => {
+          item.flow = null
+        },
+      })
+      return true
+    }
+
     // The throw: keep the released velocity, bleed it off, hand back a little
     // speed at every edge, and stop once the plate has come to rest.
     const glide = (item) => {
@@ -304,7 +358,7 @@ export default function Landing({ onSignIn }) {
 
         if (Math.hypot(item.vx, item.vy) < REST) {
           item.frame = 0
-          settle(item, 0.8)
+          if (!flowOut(item)) settle(item, 0.8)
           return
         }
         item.frame = requestAnimationFrame(step)
@@ -319,6 +373,10 @@ export default function Landing({ onSignIn }) {
         if (item.frame) {
           cancelAnimationFrame(item.frame)
           item.frame = 0
+        }
+        if (item.flow) {
+          gsap.killTweensOf(item.flow)
+          item.flow = null
         }
 
         // Where this plate may still be placed: anywhere inside the hero, so a
@@ -383,6 +441,9 @@ export default function Landing({ onSignIn }) {
         item.vx = gsap.utils.clamp(-2400, 2400, item.vx)
         item.vy = gsap.utils.clamp(-2400, 2400, item.vy)
 
+        // A plate dropped over the headline is let out first; anything else
+        // keeps its throw, or settles where it lands.
+        if (flowOut(item)) return
         if (Math.hypot(item.vx, item.vy) > 45) glide(item)
         else settle(item)
       }
@@ -429,16 +490,16 @@ export default function Landing({ onSignIn }) {
             <button
               type="button"
               onClick={onSignIn}
-              className="hidden whitespace-nowrap rounded-full px-4 py-2.5 text-[12.5px] font-bold text-ink transition hover:text-moss sm:inline-flex focus-ring"
-            >
-              Sign in
-            </button>
+                              className="hidden whitespace-nowrap rounded-full px-4 py-2.5 text-[12.5px] font-bold text-ink transition hover:text-moss sm:inline-flex focus-ring"
+              >
+                <LiftLabel>Sign in</LiftLabel>
+              </button>
             <button
               type="button"
               onClick={onSignIn}
               className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-forest px-5 py-2.5 text-[12.5px] font-bold text-cream transition hover:bg-[#0f4224] focus-ring"
             >
-              Get started <ArrowRight size={14} />
+              <LiftLabel>Get started</LiftLabel> <ArrowRight size={14} />
             </button>
           </div>
         </div>
@@ -478,7 +539,7 @@ export default function Landing({ onSignIn }) {
                         className="scale-[1.06] object-cover mix-blend-multiply"
                       />
                     </span>
-                    {photo.label && photo.kcal ? (
+                    {photo.name && photo.kcal ? (
                       <span className="absolute -bottom-2 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-line bg-cream px-2.5 py-1 text-[10px] font-bold text-ink shadow-sm sm:block">
                         {photo.name} · {photo.kcal} kcal
                         <span className="font-medium text-muted"> / 100 g</span>
@@ -490,8 +551,10 @@ export default function Landing({ onSignIn }) {
             </div>
           ))}
 
-          {/* Copy sits above the lower plates but under the top ones */}
-          <div className="relative z-20 mx-auto max-w-[660px] px-1 text-center">
+          {/* Copy sits above the lower plates but under the top ones. The
+              plates treat this block as their own space: a plate released on
+              top of it flows back out instead of being left behind the words. */}
+          <div data-copy-zone className="relative z-20 mx-auto max-w-[660px] px-1 text-center">
             <div data-hero-copy>
               <span className="inline-flex items-center gap-2 rounded-full border border-gilt/35 bg-white/70 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.26em] text-gilt">
                 <Sparkles size={12} /> Camera-first nutrition
@@ -520,14 +583,14 @@ export default function Landing({ onSignIn }) {
                 onClick={onSignIn}
                 className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-forest px-7 text-[13px] font-bold text-cream transition hover:bg-[#0f4224] focus-ring sm:w-auto"
               >
-                <Camera size={16} /> Start scanning
+                <Camera size={16} /> <LiftLabel>Start scanning</LiftLabel>
               </button>
               <button
                 type="button"
                 onClick={onSignIn}
                 className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-white/80 px-6 text-[13px] font-bold text-ink transition hover:border-gilt/50 focus-ring sm:w-auto"
               >
-                Browse the food library <ArrowUpRight size={15} />
+                <LiftLabel>Browse the food library</LiftLabel> <ArrowUpRight size={15} />
               </button>
             </div>
             {/* Phones and tablets get the same food as a row of plates under

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { AlertCircle, ArrowLeft, ArrowRight, CandlestickChart, Check, Eye, EyeOff, Leaf, Lock, Mail, User } from 'lucide-react'
-import AuthPlateField from '../components/AuthPlateField.jsx'
+import AuthDishPlates from '../components/AuthDishPlates.jsx'
 import CursorAura from '../components/CursorAura.jsx'
-import { Button } from '../components/ui.jsx'
+import { Button, LiftLabel } from '../components/ui.jsx'
 import { useAuth } from '../store/AuthContext.jsx'
 import { cx } from '../lib/utils.js'
 
@@ -146,7 +146,7 @@ export default function AuthPage({ onBack }) {
           className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
         />
         <CursorAura className="absolute inset-0" />
-        <AuthPlateField />
+        <AuthDishPlates />
         <div className="relative">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-forest">
@@ -238,7 +238,7 @@ export default function AuthPage({ onBack }) {
                   mode === tab.key ? 'bg-white text-forest shadow-sm' : 'text-muted hover:text-ink',
                 )}
               >
-                {tab.label}
+                <LiftLabel>{tab.label}</LiftLabel>
               </button>
             ))}
           </div>
@@ -341,7 +341,7 @@ export default function AuthPage({ onBack }) {
             ) : null}
 
             <Button type="submit" size="lg" className="w-full" disabled={busy}>
-              {busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}
+              <LiftLabel>{busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}</LiftLabel>
               {busy ? null : <ArrowRight size={16} />}
             </Button>
           </form>
@@ -359,7 +359,7 @@ export default function AuthPage({ onBack }) {
             className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-white text-[14px] font-semibold text-ink transition hover:border-moss/40 hover:bg-sand/50 disabled:cursor-not-allowed disabled:opacity-50 focus-ring"
           >
             <GoogleMark />
-            Continue with Google
+            <LiftLabel>Continue with Google</LiftLabel>
           </button>
 
           <p className="mt-6 text-center text-[11px] leading-relaxed text-muted">
