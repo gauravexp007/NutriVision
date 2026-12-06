@@ -110,7 +110,7 @@ export default function Layout({ children }) {
           reads as sitting above the page instead of being cut into its edge. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed bottom-0 left-0 top-0 z-0 hidden w-[360px] bg-[radial-gradient(115%_75%_at_0%_18%,rgba(178,226,105,0.34),rgba(252,250,245,0)_72%)] lg:block"
+        className="sidebar-wash pointer-events-none fixed bottom-0 left-0 top-0 z-0 hidden w-[360px] bg-[radial-gradient(115%_75%_at_0%_18%,rgba(178,226,105,0.34),rgba(252,250,245,0)_72%)] lg:block"
       />
 
       {/* Desktop sidebar */}
