@@ -230,16 +230,16 @@ export default function FoodLibrary() {
           )}
         </div>
 
-        <Card className="h-fit p-5 lg:sticky lg:top-20">
+        <Card className="h-fit p-5 sm:p-6 lg:sticky lg:top-20">
           <div className="flex items-start gap-3">
             <span
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-[40px] leading-none"
+              className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl text-[46px] leading-none"
               style={{ backgroundColor: `${accent}1f` }}
             >
               {selected.emoji}
             </span>
             <div className="min-w-0">
-              <p className="font-display text-[21px] font-extrabold leading-tight text-ink">{selected.name}</p>
+              <p className="font-display text-[24px] font-extrabold leading-tight text-ink">{selected.name}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <Badge tone="lime">{selected.category}</Badge>
                 {wholeFood ? <Badge tone="outline">Whole food</Badge> : <Badge tone="sand">{recipe.length} ingredients</Badge>}
@@ -249,8 +249,8 @@ export default function FoodLibrary() {
 
           <div className="mt-4 rounded-xl bg-sand/50 px-3 py-2.5">
             <div className="flex items-baseline justify-between">
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-muted">Portion</p>
-              <p className="text-[13px] font-extrabold text-ink">{grams} g</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted">Portion</p>
+              <p className="text-[16px] font-extrabold text-ink">{grams} g</p>
             </div>
             <input
               type="range"
@@ -262,11 +262,11 @@ export default function FoodLibrary() {
               className="mt-1.5 w-full accent-[#14532D]"
               aria-label="Portion weight in grams"
             />
-            <div className="mt-1 flex items-center justify-between text-[10px] font-semibold text-muted">
+            <div className="mt-1 flex items-center justify-between text-[12px] font-semibold text-muted">
               <span>10 g</span>
               <button
                 onClick={() => setGrams(selected.serving)}
-                className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-forest hover:bg-limeSoft"
+                className="rounded-full bg-white px-2.5 py-1 text-[12px] font-bold text-forest hover:bg-limeSoft"
               >
                 Typical {selected.serving} g
               </button>
@@ -283,19 +283,19 @@ export default function FoodLibrary() {
               ['Fibre', scaled.fiber, 'g'],
               ['Sugar', scaled.sugar, 'g'],
             ].map(([label, value, unit]) => (
-              <div key={label} className="rounded-lg bg-sand/60 px-2 py-1.5">
-                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted">{label}</p>
-                <p className="mt-0.5 text-[13px] font-extrabold text-ink">
+              <div key={label} className="rounded-xl bg-sand/60 px-3 py-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{label}</p>
+                <p className="mt-1 text-[19px] font-extrabold leading-none text-ink">
                   {value}
-                  <span className="ml-1 text-[9.5px] font-semibold text-muted">{unit}</span>
+                  <span className="ml-1 text-[11.5px] font-semibold text-muted">{unit}</span>
                 </p>
               </div>
             ))}
           </div>
 
           <div className="mt-4">
-            <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">Energy split</p>
-            <div className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full bg-line/60">
+            <p className="text-[11.5px] font-bold uppercase tracking-[0.18em] text-gilt">Energy split</p>
+            <div className="mt-2 flex h-3.5 w-full overflow-hidden rounded-full bg-line/60">
               {split.map((row) => (
                 <div
                   key={row.label}
@@ -306,8 +306,8 @@ export default function FoodLibrary() {
             </div>
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
               {split.map((row) => (
-                <span key={row.label} className="flex items-center gap-1.5 text-[10.5px] font-semibold text-muted">
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: row.color }} />
+                <span key={row.label} className="flex items-center gap-1.5 text-[12.5px] font-semibold text-muted">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: row.color }} />
                   {row.label} {row.percent}%
                 </span>
               ))}
@@ -316,23 +316,23 @@ export default function FoodLibrary() {
 
           <div className="mt-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">Vitamins & minerals</p>
-              <span className="text-[9.5px] font-semibold text-muted">
+              <p className="text-[11.5px] font-bold uppercase tracking-[0.18em] text-gilt">Vitamins & minerals</p>
+              <span className="text-[11.5px] font-semibold text-muted">
                 {hasMicro ? `% daily value · ${grams} g` : 'no USDA record'}
               </span>
             </div>
             {hasMicro ? (
-              <div className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+              <div className="mt-3 grid gap-x-5 gap-y-2 sm:grid-cols-2">
                 {[...vitamins, ...minerals].map((row) => (
                   <div key={row.key} className="flex items-center gap-1.5">
-                    <span className="w-[86px] shrink-0 text-[10.5px] font-semibold text-ink">{row.label}</span>
-                    <span className="h-1 flex-1 overflow-hidden rounded-full bg-line/60">
+                    <span className="w-[104px] shrink-0 text-[13px] font-semibold text-ink">{row.label}</span>
+                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line/60">
                       <span
                         className="block h-full rounded-full bg-forest/80"
                         style={{ width: `${Math.min(100, row.percent)}%` }}
                       />
                     </span>
-                    <span className="w-[58px] shrink-0 text-right text-[10px] font-semibold tabular-nums text-muted">
+                    <span className="w-[78px] shrink-0 text-right text-[12.5px] font-semibold tabular-nums text-muted">
                       {row.value}
                       <span className="ml-0.5">{row.unit}</span>
                       <span className="ml-1 text-ink">{row.percent}%</span>
@@ -341,7 +341,7 @@ export default function FoodLibrary() {
                 ))}
               </div>
             ) : (
-              <p className="mt-1.5 rounded-lg bg-sand/60 px-2.5 py-2 text-[11px] leading-relaxed text-muted">
+              <p className="mt-2 rounded-lg bg-sand/60 px-3 py-2.5 text-[13px] leading-relaxed text-muted">
                 This food has no SR Legacy vitamin record, so every value reads 0%. That is a missing record,
                 not a claim that it contains none.
               </p>
@@ -354,7 +354,7 @@ export default function FoodLibrary() {
               subtitle={`At ${grams} g`}
             />
             {wholeFood ? (
-              <p className="mt-2 rounded-lg bg-sand/50 px-2.5 py-2 text-[11.5px] leading-relaxed text-muted">
+              <p className="mt-2 rounded-lg bg-sand/50 px-3 py-2.5 text-[13.5px] leading-relaxed text-muted">
                 {selected.name} is eaten as it is, so there is no recipe to split: the figures above
                 describe the whole food.
               </p>
@@ -363,12 +363,12 @@ export default function FoodLibrary() {
                 {recipe.map((ingredient) => (
                   <li key={ingredient.name} className="rounded-lg bg-sand/50 px-2.5 py-1.5">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[12px] font-semibold text-ink">{ingredient.name}</span>
-                      <span className="shrink-0 text-[10.5px] font-semibold text-muted">
+                      <span className="text-[13.5px] font-semibold text-ink">{ingredient.name}</span>
+                      <span className="shrink-0 text-[12.5px] font-semibold text-muted">
                         {ingredient.grams} g · {ingredient.share}%
                       </span>
                     </div>
-                    <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white">
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white">
                       <div
                         className="h-full rounded-full"
                         style={{ width: `${Math.min(100, ingredient.share)}%`, backgroundColor: accent }}
@@ -381,7 +381,7 @@ export default function FoodLibrary() {
           </div>
 
           <div className="mt-4">
-            <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">Allergens</p>
+            <p className="text-[11.5px] font-bold uppercase tracking-[0.18em] text-gilt">Allergens</p>
             {allergens.length ? (
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {allergens.map((allergen) => (
@@ -391,15 +391,15 @@ export default function FoodLibrary() {
                 ))}
               </div>
             ) : (
-              <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted">
+              <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
                 None implied by the reference ingredients. Check packaging if an allergy matters.
               </p>
             )}
           </div>
 
           <div className="mt-4 flex items-start gap-2 rounded-xl bg-forest/[0.04] px-3 py-2.5">
-            <Sparkles size={13} className="mt-0.5 shrink-0 text-forest" />
-            <p className="text-[10px] leading-relaxed text-muted">
+            <Sparkles size={15} className="mt-0.5 shrink-0 text-forest" />
+            <p className="text-[12px] leading-relaxed text-muted">
               Per-100 g values come from USDA FoodData Central and scale with the slider. {INGREDIENT_SOURCE_NOTE}
             </p>
           </div>
