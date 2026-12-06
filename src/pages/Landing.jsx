@@ -91,17 +91,28 @@ const HERO_PHOTOS = [
 
 function Logo() {
   return (
-    <span className="flex items-center gap-2.5">
-      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest text-lime">
-        <Leaf size={19} strokeWidth={2.2} />
+    <span className="flex items-center gap-2">
+      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-forest text-lime">
+        <Leaf size={16} strokeWidth={2.2} />
       </span>
-      <span className="whitespace-nowrap leading-tight">
-        <span className="block font-display text-[16px] font-extrabold tracking-tight text-ink">
-          NutriVision
-        </span>
-        <span className="block text-[9.5px] font-semibold uppercase tracking-[0.22em] text-muted">
-          Food intelligence
-        </span>
+      <span className="whitespace-nowrap font-display text-[15px] font-extrabold tracking-tight text-ink">
+        NutriVision
+      </span>
+    </span>
+  )
+}
+
+/**
+ * One navbar element, on two nested layers: the outer one swings on its own
+ * slow loop, the inner one is pushed away from the cursor as it comes near and
+ * eases back once it leaves. Keeping them apart means the repel never writes
+ * over the swing or the other way round.
+ */
+function NavFloat({ children }) {
+  return (
+    <span data-nav-float className="inline-flex will-change-transform">
+      <span data-nav-repel className="inline-flex will-change-transform">
+        {children}
       </span>
     </span>
   )
@@ -109,6 +120,7 @@ function Logo() {
 
 export default function Landing({ onSignIn }) {
   const heroRef = useRef(null)
+  const navRef = useRef(null)
 
   const heroFoods = useMemo(
     () =>
@@ -218,6 +230,98 @@ export default function Landing({ onSignIn }) {
     }
   }, [])
 
+  // The navbar: each of the three elements swings on its own slow loop, and is
+  // pushed away from the cursor as it comes near — squared so the push fades in
+  // gradually — then eases back to its resting spot once the cursor leaves.
+  useEffect(() => {
+    const scope = navRef.current
+    if (!scope) return undefined
+    setupMotion()
+
+    const floats = Array.from(scope.querySelectorAll('[data-nav-float]'))
+    if (!floats.length) return undefined
+
+    if (prefersReducedMotion()) return undefined
+
+    const ctx = gsap.context(() => {
+      floats.forEach((el, index) => {
+        const dir = index % 2 === 0 ? -1 : 1
+        gsap.to(el, {
+          y: -3.5,
+          rotation: 1.5 * dir,
+          transformOrigin: '50% 60%',
+          duration: 2.6 + index * 0.3,
+          ease: 'sine.inOut',
+          yoyo: true,
+          repeat: -1,
+          delay: index * 0.3,
+        })
+      })
+    }, scope)
+
+    const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    if (!canHover) return () => ctx.revert()
+
+    const RADIUS = 118
+    const push = floats.map((el) => {
+      const inner = el.querySelector('[data-nav-repel]')
+      if (!inner) return null
+      return {
+        inner,
+        x: gsap.quickTo(inner, 'x', { duration: 0.55, ease: 'power3.out' }),
+        y: gsap.quickTo(inner, 'y', { duration: 0.55, ease: 'power3.out' }),
+      }
+    })
+
+    let pointer = null
+    let frame = 0
+
+    const apply = () => {
+      frame = 0
+      if (!pointer) return
+      floats.forEach((el, index) => {
+        const setter = push[index]
+        if (!setter) return
+        const rect = el.getBoundingClientRect()
+        const dx = rect.left + rect.width / 2 - pointer.x
+        const dy = rect.top + rect.height / 2 - pointer.y
+        const dist = Math.hypot(dx, dy)
+        if (dist < RADIUS && dist > 0.5) {
+          const strength = (1 - dist / RADIUS) ** 2
+          setter.x((dx / dist) * strength * 26)
+          setter.y((dy / dist) * strength * 16)
+        } else {
+          setter.x(0)
+          setter.y(0)
+        }
+      })
+    }
+
+    const onMove = (event) => {
+      pointer = { x: event.clientX, y: event.clientY }
+      if (!frame) frame = requestAnimationFrame(apply)
+    }
+
+    const onLeave = () => {
+      pointer = null
+      push.forEach((setter) => {
+        if (!setter) return
+        setter.x(0)
+        setter.y(0)
+      })
+    }
+
+    window.addEventListener('pointermove', onMove, { passive: true })
+    window.addEventListener('pointerleave', onLeave)
+
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerleave', onLeave)
+      if (frame) cancelAnimationFrame(frame)
+      ctx.revert()
+    }
+  }, [])
+
   // The plates are physical. Press one and it lifts; move and it follows the
   // cursor exactly; let go while still moving and it carries on with the throw,
   // slowing under friction, turning slightly into the direction of travel and
@@ -322,6 +426,43 @@ export default function Landing({ onSignIn }) {
       return true
     }
 
+    // While a plate is held, the same block pushes it away rather than letting
+    // it sit behind the words: every move takes a fraction of the way out to the
+    // nearest clear edge, so the plate eases away instead of jumping and the
+    // cursor can stay over the text without the dish following it there.
+    const REPEL = 0.38
+    const repel = (item) => {
+      const zone = item.zone
+      const base = item.base
+      if (!zone || !base) return null
+
+      // The plate's box as it would be at the current drag position, measured
+      // without waiting a frame for the browser to lay the transform out.
+      const left = base.left + item.x
+      const top = base.top + item.y
+      const right = left + base.w
+      const bottom = top + base.h
+      if (right <= zone.left || left >= zone.right || bottom <= zone.top || top >= zone.bottom) {
+        return null
+      }
+
+      const exits = [
+        { x: zone.left - right, y: 0 },
+        { x: zone.right - left, y: 0 },
+        { x: 0, y: zone.top - bottom },
+        { x: 0, y: zone.bottom - top },
+      ].sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
+
+      const b = item.bounds
+      const toX = b
+        ? gsap.utils.clamp(b.minX, b.maxX, item.x + exits[0].x)
+        : item.x + exits[0].x
+      const toY = b
+        ? gsap.utils.clamp(b.minY, b.maxY, item.y + exits[0].y)
+        : item.y + exits[0].y
+      return { x: (toX - item.x) * REPEL, y: (toY - item.y) * REPEL }
+    }
+
     // The throw: keep the released velocity, bleed it off, hand back a little
     // speed at every edge, and stop once the plate has come to rest.
     const glide = (item) => {
@@ -396,6 +537,19 @@ export default function Landing({ onSignIn }) {
           item.bounds.minY = item.bounds.maxY = item.y
         }
 
+        // The plate's own box relative to its drag offset, and the no-go block
+        // it has to keep out of while it is being held.
+        item.base = { left: rect.left - item.x, top: rect.top - item.y, w: rect.width, h: rect.height }
+        const zoneRect = copyZone ? copyZone.getBoundingClientRect() : null
+        item.zone = zoneRect
+          ? {
+              left: zoneRect.left - 10,
+              right: zoneRect.right + 10,
+              top: zoneRect.top - 10,
+              bottom: zoneRect.bottom + 10,
+            }
+          : null
+
         item.drag = { px: event.clientX, py: event.clientY, ox: item.x, oy: item.y }
         item.sample = { x: event.clientX, y: event.clientY, t: performance.now() }
         item.vx = 0
@@ -422,6 +576,17 @@ export default function Landing({ onSignIn }) {
         item.vx = item.vx * 0.68 + stepX * 0.32
         item.vy = item.vy * 0.68 + stepY * 0.32
         item.sample = { x: event.clientX, y: event.clientY, t: now }
+
+        const shove = repel(item)
+        if (shove) {
+          // Carry the drag origin along with the push, so the next move eases
+          // on from where the plate was sent instead of snapping back under
+          // the cursor.
+          item.drag.ox += shove.x
+          item.drag.oy += shove.y
+          item.x += shove.x
+          item.y += shove.y
+        }
 
         place(item, gsap.utils.clamp(-8, 8, item.vx * 0.012))
       }
@@ -480,27 +645,36 @@ export default function Landing({ onSignIn }) {
           below the plates, so the photos keep their own colour. */}
       <CursorAura />
 
-      <header className="sticky top-0 z-40 border-b border-line/70 bg-cream/90 backdrop-blur">
-        <div className="mx-auto flex h-[74px] w-full max-w-[1220px] items-center justify-between gap-4 px-5 sm:px-8">
-          <span className="focus-ring rounded-lg" aria-label="NutriVision">
-            <Logo />
-          </span>
+      <header
+        ref={navRef}
+        className="sticky top-0 z-40 border-b border-line/60 bg-cream/85 backdrop-blur"
+      >
+        <div className="mx-auto flex h-[60px] w-full max-w-[1220px] items-center justify-between gap-4 px-5 sm:px-8">
+          <NavFloat>
+            <span className="focus-ring rounded-lg" aria-label="NutriVision">
+              <Logo />
+            </span>
+          </NavFloat>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onSignIn}
-                              className="hidden whitespace-nowrap rounded-full px-4 py-2.5 text-[12.5px] font-bold text-ink transition hover:text-moss sm:inline-flex focus-ring"
+          <div className="flex items-center gap-3 sm:gap-4">
+            <NavFloat>
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="hidden whitespace-nowrap rounded-full px-3 py-2 text-[12.5px] font-bold text-ink/80 transition hover:text-forest focus-ring sm:inline-flex"
               >
                 <LiftLabel>Sign in</LiftLabel>
               </button>
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-forest px-5 py-2.5 text-[12.5px] font-bold text-cream transition hover:bg-[#0f4224] focus-ring"
-            >
-              <LiftLabel>Get started</LiftLabel> <ArrowRight size={14} />
-            </button>
+            </NavFloat>
+            <NavFloat>
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-forest px-4 py-2 text-[12.5px] font-bold text-cream transition hover:bg-[#0f4224] focus-ring"
+              >
+                <LiftLabel>Get started</LiftLabel> <ArrowRight size={13} />
+              </button>
+            </NavFloat>
           </div>
         </div>
       </header>
