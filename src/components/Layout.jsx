@@ -36,8 +36,8 @@ function Logo() {
         <Leaf size={18} strokeWidth={2.2} />
       </span>
       <span className="leading-tight">
-        <span className="block font-display text-[15px] font-extrabold tracking-tight text-ink">NutriVision</span>
-        <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+        <span className="block font-display text-[16.5px] font-extrabold tracking-tight text-ink">NutriVision</span>
+        <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
           Food intelligence
         </span>
       </span>
@@ -106,12 +106,19 @@ export default function Layout({ children }) {
           the app. Content sits above it, and cards stay opaque on top. */}
       <AuroraField fixed />
 
+      {/* A soft colour wash behind the floating sidebar, so the curved panel
+          reads as sitting above the page instead of being cut into its edge. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 left-0 top-0 z-0 hidden w-[360px] bg-[radial-gradient(115%_75%_at_0%_18%,rgba(178,226,105,0.34),rgba(252,250,245,0)_72%)] lg:block"
+      />
+
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col border-r border-line bg-[#FCFAF5] px-5 py-6 lg:flex">
+      <aside className="fixed bottom-4 left-4 top-4 z-30 hidden w-[268px] flex-col overflow-y-auto rounded-[30px] border border-line/70 bg-gradient-to-b from-[#FCFAF5] via-[#F8F6EC] to-[#ECF2E2] px-5 py-6 shadow-[0_26px_60px_-32px_rgba(20,40,28,0.4)] lg:flex">
         <Logo />
 
         <nav className="mt-8 flex flex-1 flex-col gap-1">
-          <p className="label mb-2 px-3">Workspace</p>
+          <p className="label mb-2 px-3 text-[12px]">Workspace</p>
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -119,7 +126,7 @@ export default function Layout({ children }) {
               end={to === '/'}
               className={({ isActive }) =>
                 cx(
-                  'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-semibold transition-colors',
+                  'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14.5px] font-semibold transition-colors',
                   isActive
                     ? 'bg-white text-forest shadow-card ring-1 ring-line'
                     : 'text-muted hover:bg-white/70 hover:text-ink',
@@ -128,7 +135,7 @@ export default function Layout({ children }) {
             >
               {({ isActive }) => (
                 <>
-                  <Icon size={17} strokeWidth={isActive ? 2.2 : 1.9} />
+                  <Icon size={18} strokeWidth={isActive ? 2.2 : 1.9} />
                   <span>{label}</span>
                   {isActive ? <span className="ml-auto h-1.5 w-1.5 rounded-full bg-lime" /> : null}
                 </>
@@ -140,21 +147,21 @@ export default function Layout({ children }) {
             to="/scan"
             className="mt-6 flex items-center gap-3 rounded-2xl bg-forest px-4 py-3.5 text-cream transition hover:bg-[#0f4224] focus-ring"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-lime/20 text-lime">
-              <Sparkles size={16} />
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-lime/20 text-lime">
+              <Sparkles size={17} />
             </span>
-            <span className="text-[13px] font-bold leading-tight">
+            <span className="text-[14px] font-bold leading-tight">
               Scan a meal
-              <span className="block text-[11px] font-medium text-cream/60">Camera or upload</span>
+              <span className="block text-[12px] font-medium text-cream/60">Camera or upload</span>
             </span>
           </Link>
         </nav>
 
         <div className="rounded-xl border border-line bg-white/70 px-3 py-3">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
-            <CalendarDays size={12} className="text-moss" /> {today}
+          <p className="flex items-center gap-1.5 text-[12px] font-bold text-ink">
+            <CalendarDays size={13} className="text-moss" /> {today}
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted">
+          <p className="mt-1 text-[12px] leading-relaxed text-muted">
             Portions are estimates. Always review before saving.
           </p>
         </div>
@@ -164,12 +171,12 @@ export default function Layout({ children }) {
             to="/settings"
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-white/70 focus-ring"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sand text-[12px] font-bold text-forest">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sand text-[13px] font-bold text-forest">
               {initial}
             </span>
             <span className="min-w-0 leading-tight">
-              <span className="block truncate text-[12.5px] font-bold text-ink">{displayName}</span>
-              <span className="block truncate text-[11px] text-muted">{user?.email || 'Personal targets'}</span>
+              <span className="block truncate text-[13.5px] font-bold text-ink">{displayName}</span>
+              <span className="block truncate text-[12px] text-muted">{user?.email || 'Personal targets'}</span>
             </span>
           </Link>
           <button
@@ -177,9 +184,9 @@ export default function Layout({ children }) {
             onClick={() => setConfirmSignOut(true)}
             aria-label="Sign out"
             title="Sign out"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-white/80 hover:text-ink focus-ring"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-white/80 hover:text-ink focus-ring"
           >
-            <LogOut size={15} />
+            <LogOut size={16} />
           </button>
         </div>
       </aside>
@@ -196,7 +203,7 @@ export default function Layout({ children }) {
         </Link>
       </header>
 
-      <main className="relative z-10 lg:pl-[252px]">
+      <main className="relative z-10 lg:pl-[300px]">
         <div className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-16 lg:pt-9">
           <div key={location.pathname} ref={pageRef}>
             {children}
