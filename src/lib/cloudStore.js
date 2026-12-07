@@ -9,7 +9,9 @@ import { db } from './firebase.js'
 // can easily be several hundred kilobytes, which would blow past Firestore's
 // 1 MiB document limit. Photos stay in the browser; the nutrition data syncs.
 
-const SYNCED_MEAL_FIELDS = ['id', 'createdAt', 'dateKey', 'mealType', 'name', 'isSample', 'items']
+// `research` is the compact web record behind a photo meal: a few hundred bytes
+// of titles, links and ingredient names, kept so the dashboard can show it.
+const SYNCED_MEAL_FIELDS = ['id', 'createdAt', 'dateKey', 'mealType', 'name', 'isSample', 'items', 'research']
 
 function mealsCollection(uid) {
   return collection(db, 'users', uid, 'meals')
