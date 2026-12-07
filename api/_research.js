@@ -331,7 +331,16 @@ async function fetchOffProduct(name, { signal }) {
   if (!response.ok) throw new Error(`Open Food Facts returned ${response.status}.`)
   const payload = await response.json()
   const products = Array.isArray(payload?.products) ? payload.products : []
-  const product = products.find((row) => row?.product_name && row?.nutriments)
+  // A search for a fruit also returns foods merely flavoured with it, and those
+  // products' ingredient lists would be wrong for the food itself. Only a
+  // product whose name starts with the food (or contains it whole) is used.
+  const wanted = cleanText(name, 60).toLowerCase()
+  const head = wanted.split(/\s+/)[0] || ''
+  const product = products.find((row) => {
+    if (!row?.product_name || !row?.nutriments) return false
+    const title = String(row.product_name).toLowerCase()
+    return title.startsWith(head) || title.includes(wanted)
+  })
   if (!product) return null
 
   const nutriments = product.nutriments || {}
