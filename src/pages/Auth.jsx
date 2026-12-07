@@ -149,14 +149,14 @@ export default function AuthPage({ onBack }) {
         <AuthDishPlates />
         <div className="relative">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-forest">
-              <Leaf size={18} strokeWidth={2.3} />
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-lime text-forest ring-1 ring-cream/30">
+              <Leaf size={18} strokeWidth={2} />
             </span>
-            <span className="leading-tight">
-              <span className="block font-display text-[15px] font-extrabold tracking-tight text-cream">
+            <span className="leading-none">
+              <span className="block font-luxe text-[26px] font-semibold leading-none tracking-[0.01em] text-cream">
                 NutriVision
               </span>
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-cream/60">
+              <span className="mt-1.5 block text-[9px] font-semibold uppercase tracking-[0.3em] text-giltSoft/80">
                 Food intelligence
               </span>
             </span>
@@ -164,10 +164,10 @@ export default function AuthPage({ onBack }) {
         </div>
 
         <div className="relative max-w-md">
-          <h1 className="text-[34px] font-extrabold leading-[1.1] text-cream">
-            Know what&rsquo;s on your plate.
+          <h1 className="luxe-title text-[40px] leading-[1.02] text-cream">
+            Know what&rsquo;s on your <em className="on-forest">plate.</em>
           </h1>
-          <p className="mt-3 text-[14px] leading-relaxed text-cream/70">
+          <p className="mt-3 font-luxe text-[18px] font-medium leading-[1.5] text-cream/70">
             Point your camera at a meal, review the recognised foods and portions, and keep a daily record
             of the numbers that matter to you.
           </p>
@@ -207,18 +207,31 @@ export default function AuthPage({ onBack }) {
             </button>
           ) : null}
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-lime">
-              <Leaf size={18} strokeWidth={2.3} />
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-forest text-lime ring-1 ring-gilt/40">
+              <Leaf size={18} strokeWidth={2} />
             </span>
-            <span className="font-display text-[15px] font-extrabold tracking-tight text-ink">
-              NutriVision
+            <span className="leading-none">
+              <span className="block font-luxe text-[24px] font-semibold leading-none tracking-[0.01em] text-ink">
+                NutriVision
+              </span>
+              <span className="mt-1.5 block text-[9px] font-semibold uppercase tracking-[0.3em] text-gilt">
+                Food intelligence
+              </span>
             </span>
           </div>
 
-          <h2 className="text-[26px] font-extrabold leading-tight text-ink">
-            {isSignup ? 'Create your account' : 'Welcome back'}
+          <h2 className="luxe-title text-[34px] leading-[1.05] text-ink">
+            {isSignup ? (
+              <>
+                Create your <em>account</em>
+              </>
+            ) : (
+              <>
+                Welcome <em>back</em>
+              </>
+            )}
           </h2>
-          <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
+          <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
             {isSignup
               ? 'Your meals, targets and history stay attached to this account on this device.'
               : 'Sign in to open your meals, targets and history.'}
@@ -347,9 +360,9 @@ export default function AuthPage({ onBack }) {
           </form>
 
           <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-line" />
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">or</span>
-            <span className="h-px flex-1 bg-line" />
+            <span className="h-px flex-1 bg-gilt/30" />
+            <span className="text-[9.5px] font-semibold uppercase tracking-[0.3em] text-gilt">or</span>
+            <span className="h-px flex-1 bg-gilt/30" />
           </div>
 
           <button
