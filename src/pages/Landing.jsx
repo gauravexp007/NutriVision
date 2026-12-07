@@ -5,7 +5,6 @@ import {
   Camera,
   Leaf,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react'
 import AuroraField from '../components/AuroraField.jsx'
 import CursorAura from '../components/CursorAura.jsx'
@@ -91,22 +90,27 @@ const HERO_PHOTOS = [
 
 function Logo() {
   return (
-    <span className="flex items-center gap-2">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-forest text-lime">
-        <Leaf size={16} strokeWidth={2.2} />
+    <span className="flex items-center gap-2.5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-forest text-lime ring-1 ring-gilt/40">
+        <Leaf size={15} strokeWidth={2} />
       </span>
-      <span className="whitespace-nowrap font-display text-[15px] font-extrabold tracking-tight text-ink">
-        NutriVision
+      <span className="leading-none">
+        <span className="block whitespace-nowrap font-luxe text-[22px] font-semibold leading-none tracking-[0.01em] text-ink">
+          NutriVision
+        </span>
+        <span className="mt-1.5 block text-[9.5px] font-semibold uppercase tracking-[0.26em] text-gilt">
+          Food intelligence
+        </span>
       </span>
     </span>
   )
 }
 
 /**
- * One navbar element, on two nested layers: the outer one swings on its own
- * slow loop, the inner one is pushed away from the cursor as it comes near and
- * eases back once it leaves. Keeping them apart means the repel never writes
- * over the swing or the other way round.
+ * One floating brand element, on two nested layers: the outer one swings on its
+ * own slow loop, the inner one is pushed away from the cursor as it comes near
+ * and eases back once it leaves. Keeping them apart means the repel never
+ * writes over the swing or the other way round.
  */
 function NavFloat({ children }) {
   return (
@@ -230,8 +234,8 @@ export default function Landing({ onSignIn }) {
     }
   }, [])
 
-  // The navbar: each of the three elements swings on its own slow loop, and is
-  // pushed away from the cursor as it comes near — squared so the push fades in
+  // The brand mark and button: each swings on its own slow loop, and is pushed
+  // away from the cursor as it comes near — squared so the push fades in
   // gradually — then eases back to its resting spot once the cursor leaves.
   useEffect(() => {
     const scope = navRef.current
@@ -325,13 +329,12 @@ export default function Landing({ onSignIn }) {
   // The plates are physical. Press one and it lifts; move and it follows the
   // cursor exactly; let go while still moving and it carries on with the throw,
   // slowing under friction, turning slightly into the direction of travel and
-  // bouncing softly off the edges of the hero. It then settles where it was
+  // bouncing softly off the edges of the window. It then settles where it was
   // dropped and picks its own gentle float back up, so grabbing and releasing
   // eases in and out instead of snapping.
   useEffect(() => {
     const scope = heroRef.current
     if (!scope || prefersReducedMotion()) return undefined
-    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return undefined
 
     const FRICTION = 3.1 // how fast a throw loses speed, per second
     const REST = 9 // below this speed (px/s) the plate is considered at rest
@@ -520,10 +523,16 @@ export default function Landing({ onSignIn }) {
           item.flow = null
         }
 
-        // Where this plate may still be placed: anywhere inside the hero, so a
-        // throw can never send it out of reach.
+        // Where this plate may be placed: anywhere on the page, so the cursor
+        // can carry a dish to any corner of the window and leave it there. The
+        // limits are the viewport edges, not the hero column.
         const rect = item.plate.getBoundingClientRect()
-        const stage = scope.getBoundingClientRect()
+        const stage = {
+          left: 0,
+          top: 0,
+          right: document.documentElement.clientWidth,
+          bottom: window.innerHeight,
+        }
         item.bounds = {
           minX: item.x + (stage.left - rect.left),
           maxX: item.x + (stage.right - rect.right),
@@ -637,7 +646,7 @@ export default function Landing({ onSignIn }) {
   }, [])
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-cream">
+    <div className="relative flex min-h-screen flex-col overflow-x-clip bg-cream">
       {/* Soft gradient wash behind the plates. The hero section is positioned
           above it, so the food and copy stay crisp while the colour drifts. */}
       <AuroraField fixed />
@@ -645,44 +654,31 @@ export default function Landing({ onSignIn }) {
           below the plates, so the photos keep their own colour. */}
       <CursorAura />
 
-      <header
-        ref={navRef}
-        className="sticky top-0 z-40 border-b border-line/60 bg-cream/85 backdrop-blur"
-      >
-        <div className="mx-auto flex h-[60px] w-full max-w-[1220px] items-center justify-between gap-4 px-5 sm:px-8">
+      {/* No navigation bar: the mark and one way in, floating over the scene. */}
+      <div ref={navRef} className="pointer-events-none absolute inset-x-0 top-0 z-40">
+        <div className="mx-auto flex w-full max-w-[1220px] items-center justify-between gap-4 px-5 py-5 sm:px-8 sm:py-6">
           <NavFloat>
-            <span className="focus-ring rounded-lg" aria-label="NutriVision">
+            <span className="pointer-events-auto inline-flex rounded-full focus-ring" aria-label="NutriVision">
               <Logo />
             </span>
           </NavFloat>
 
-          <div className="flex items-center gap-3 sm:gap-4">
-            <NavFloat>
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="hidden whitespace-nowrap rounded-full px-3 py-2 text-[12.5px] font-bold text-ink/80 transition hover:text-forest focus-ring sm:inline-flex"
-              >
-                <LiftLabel>Sign in</LiftLabel>
-              </button>
-            </NavFloat>
-            <NavFloat>
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-forest px-4 py-2 text-[12.5px] font-bold text-cream transition hover:bg-[#0f4224] focus-ring"
-              >
-                <LiftLabel>Get started</LiftLabel> <ArrowRight size={13} />
-              </button>
-            </NavFloat>
-          </div>
+          <NavFloat>
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="pointer-events-auto inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-forest px-5 py-2.5 text-[11px] font-bold uppercase tracking-[0.18em] text-cream ring-1 ring-gilt/40 transition hover:bg-[#0f4224] focus-ring"
+            >
+              <LiftLabel>Get started</LiftLabel> <ArrowRight size={13} />
+            </button>
+          </NavFloat>
         </div>
-      </header>
+      </div>
 
       {/* Hero showcase — the only thing on the page */}
       <section
         ref={heroRef}
-        className="hero-stage relative mx-auto flex w-full max-w-[1220px] flex-1 flex-col justify-center px-5 pb-12 pt-8 sm:px-8 sm:pb-16 sm:pt-10"
+        className="hero-stage relative mx-auto flex w-full max-w-[1220px] flex-1 flex-col justify-center px-5 pb-12 pt-28 sm:px-8 sm:pb-16 sm:pt-32"
         style={{ perspective: '1400px' }}
       >
         <div className="relative flex min-h-[calc(100svh-200px)] items-center justify-center">
@@ -729,21 +725,19 @@ export default function Landing({ onSignIn }) {
               plates treat this block as their own space: a plate released on
               top of it flows back out instead of being left behind the words. */}
           <div data-copy-zone className="relative z-20 mx-auto max-w-[660px] px-1 text-center">
-            <div data-hero-copy>
-              <span className="inline-flex items-center gap-2 rounded-full border border-gilt/35 bg-white/70 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.26em] text-gilt">
-                <Sparkles size={12} /> Camera-first nutrition
-              </span>
+            <div data-hero-copy className="flex justify-center">
+              <span className="luxe-eyebrow">Camera-first nutrition</span>
             </div>
             <h1
               data-hero-copy
-              className="luxe-title mt-5 text-[42px] leading-[0.98] text-ink sm:text-[64px] lg:text-[76px]"
+              className="luxe-title mt-5 text-[44px] leading-[0.95] text-ink sm:text-[66px] lg:text-[80px]"
             >
               Know what&rsquo;s
               <br className="hidden sm:block" /> on your <em>plate.</em>
             </h1>
             <p
               data-hero-copy
-              className="mx-auto mt-5 max-w-[490px] text-[13.5px] leading-relaxed text-muted sm:text-[15px]"
+              className="mx-auto mt-5 max-w-[520px] font-luxe text-[18px] font-medium leading-[1.5] text-muted sm:text-[21px]"
             >
               Photograph a meal and NutriVision names it, weighs it, and lays out the energy, the
               macros and 17 vitamins and minerals — recognised right here in your browser.
@@ -755,20 +749,21 @@ export default function Landing({ onSignIn }) {
               <button
                 type="button"
                 onClick={onSignIn}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-forest px-7 text-[13px] font-bold text-cream transition hover:bg-[#0f4224] focus-ring sm:w-auto"
+                className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-forest px-8 text-[11px] font-bold uppercase tracking-[0.18em] text-cream ring-1 ring-gilt/40 transition hover:bg-[#0f4224] focus-ring sm:w-auto"
               >
-                <Camera size={16} /> <LiftLabel>Start scanning</LiftLabel>
+                <Camera size={15} /> <LiftLabel>Start scanning</LiftLabel>
               </button>
               <button
                 type="button"
                 onClick={onSignIn}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-white/80 px-6 text-[13px] font-bold text-ink transition hover:border-gilt/50 focus-ring sm:w-auto"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 px-2 font-luxe text-[19px] font-medium italic text-ink/75 underline decoration-gilt/50 decoration-1 underline-offset-[7px] transition hover:text-forest hover:decoration-gilt focus-ring sm:w-auto"
               >
-                <LiftLabel>Browse the food library</LiftLabel> <ArrowUpRight size={15} />
+                <LiftLabel>Browse the food library</LiftLabel> <ArrowUpRight size={15} className="not-italic" />
               </button>
             </div>
             {/* Phones and tablets get the same food as a row of plates under
-                the buttons, still flying in from their own sides. */}
+                the buttons, still flying in from their own sides and still
+                grabbable with a finger. */}
             <div className="mt-8 flex items-end justify-center gap-3 lg:hidden">
               {heroFoods.slice(0, 3).map((photo, index) => (
                 <div
@@ -780,21 +775,25 @@ export default function Landing({ onSignIn }) {
                     index === 1 ? 'h-[108px] w-[108px]' : 'h-[82px] w-[82px]',
                     index === 2 ? 'hidden sm:block' : '',
                   )}
+                  style={{ zIndex: 20 }}
                 >
-                  <div data-tilt data-depth={16 + index * 8} className="h-full w-full">
-                    <div data-float className="h-full w-full">
-                      <span className="hero-plate-disc relative block h-full w-full shadow-[0_18px_34px_-20px_rgba(20,40,28,0.5)] ring-1 ring-gilt/25">
-                        <img
-                          src={photo.src}
-                          alt={photo.alt}
-                          width={512}
-                          height={512}
-                          loading="eager"
-                          decoding="async"
-                          draggable={false}
-                          className="scale-[1.06] object-cover mix-blend-multiply"
-                        />
-                      </span>
+                  <div data-tilt data-depth={16 + index * 8} className="relative h-full w-full">
+                    <div data-grab className="plate-grab pointer-events-auto relative h-full w-full">
+                      <div data-float className="relative h-full w-full">
+                        <span className="hero-plate-glow absolute -inset-2 -z-10 rounded-full" />
+                        <span className="hero-plate-disc relative block h-full w-full shadow-[0_18px_34px_-20px_rgba(20,40,28,0.5)] ring-1 ring-gilt/25">
+                          <img
+                            src={photo.src}
+                            alt={photo.alt}
+                            width={512}
+                            height={512}
+                            loading="eager"
+                            decoding="async"
+                            draggable={false}
+                            className="scale-[1.06] object-cover mix-blend-multiply"
+                          />
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
