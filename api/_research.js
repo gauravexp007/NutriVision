@@ -12,19 +12,18 @@
  * Server only: the key stays in the function's environment.
  */
 
-const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
+import { candidateText, generateContent, timeoutSignal } from './_google.js'
 
 const RESEARCH_MODEL = () => process.env.GEMINI_RESEARCH_MODEL || process.env.GEMINI_MODEL || 'gemini-2.5-flash'
 
-const TIMEOUT_MS = 20_000
+// How long a refused search grounding is remembered for, so the next scans do
+// not each rediscover it.
+const GROUNDING_RETRY_MS = 10 * 60 * 1000
+let groundingBlockedUntil = 0
 
-/** One abort signal that fires on the caller's abort or the timeout. */
-function timeoutSignal(signal, ms = TIMEOUT_MS) {
-  const timeout = AbortSignal.timeout(ms)
-  if (!signal) return timeout
-  if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout])
-  return timeout
-}
+// The research stage is the slow half of a scan. Capped short, with the keyless
+// sources looked up alongside it, so a slow model cannot hold the scan open.
+const TIMEOUT_MS = 14_000
 
 const cleanText = (value, max = 400) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
@@ -49,6 +48,8 @@ Return ONLY a JSON object — no prose, no markdown fences — in exactly this s
 
 Rules:
 - Only report pages and figures you actually found in the search results; never invent a URL, an ingredient or a number.
+- The page you match must be about that same food, not a product that merely contains it (a banana, not a banana-flavoured drink). If the only pages you find are about something else, return an empty "match" and empty arrays.
+- Figures must be taken from the matched page for that food itself, never averaged across several different foods or filled in from memory.
 - "nutrients" are per 100 g of the food, using mg, µg or g as appropriate; percentDailyValue is against the US FDA Daily Value for a 2,000 kcal diet.
 - "ingredients" are the components of the dish as its standard preparation is described, not brands or packaging.
 - If a food has no usable match, give it an empty "match" object {} and empty arrays rather than guessing.
@@ -165,31 +166,27 @@ function normaliseResearch(raw, foods) {
 
 /** Ask Gemini, with Google Search grounding, to research each food. */
 async function geminiResearch(foods, { apiKey, model, signal }) {
-  const response = await fetch(
-    `${GEMINI_ENDPOINT}/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: timeoutSignal(signal),
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt(foods) }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.2 },
-      }),
+  const { response, text: bodyText, payload } = await generateContent({
+    apiKey,
+    model,
+    signal,
+    timeoutMs: TIMEOUT_MS,
+    body: {
+      contents: [{ role: 'user', parts: [{ text: prompt(foods) }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { temperature: 0.2 },
     },
-  )
+  })
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '')
     const error = new Error(`Web research returned ${response.status}.`)
     error.status = response.status
-    error.detail = detail.slice(0, 300)
+    error.detail = (bodyText || '').slice(0, 300)
     throw error
   }
 
-  const payload = await response.json()
   const candidate = payload?.candidates?.[0]
-  const text = candidate?.content?.parts?.map((part) => part.text || '').join('') || ''
+  const text = candidateText(payload)
   const parsed = extractJson(text)
   if (!parsed) {
     const error = new Error('Web research returned no readable result.')
@@ -223,29 +220,27 @@ async function geminiResearch(foods, { apiKey, model, signal }) {
  * directly instead of losing the stage.
  */
 async function geminiKnowledge(foods, { apiKey, model, signal }) {
-  const response = await fetch(
-    `${GEMINI_ENDPOINT}/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: timeoutSignal(signal),
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text:
-                  prompt(foods) +
-                  '\n\nGoogle Search is not available for this request: answer from published food-composition references you know, and still give the page URL you are drawing on for each food.',
-              },
-            ],
-          },
-        ],
-        generationConfig: { temperature: 0.15 },
-      }),
+  const { response, payload } = await generateContent({
+    apiKey,
+    model,
+    signal,
+    timeoutMs: TIMEOUT_MS,
+    body: {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text:
+                prompt(foods) +
+                '\n\nGoogle Search is not available for this request: answer from published food-composition references you know, and still give the page URL you are drawing on for each food.',
+            },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0.15 },
     },
-  )
+  })
 
   if (!response.ok) {
     const error = new Error(`Reference research returned ${response.status}.`)
@@ -253,9 +248,7 @@ async function geminiKnowledge(foods, { apiKey, model, signal }) {
     throw error
   }
 
-  const payload = await response.json()
-  const text =
-    payload?.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || ''
+  const text = candidateText(payload)
   const parsed = extractJson(text)
   if (!parsed) {
     const error = new Error('Reference research returned no readable result.')
@@ -429,25 +422,49 @@ export async function researchFoods(foods, { apiKey, model, signal } = {}) {
     throw error
   }
 
+  // The keyless sources are started first and run alongside Gemini. If the
+  // grounded lookup is slow, rate-limited or unsupported, its answer is already
+  // waiting instead of costing a second full round trip after it.
+  const publicAttempt = publicResearch(list, { signal }).catch(() => null)
+
   if (apiKey) {
     const chosen = model || RESEARCH_MODEL()
-    try {
-      const result = await geminiResearch(list, { apiKey, model: chosen, signal })
-      return { ...result, researchedAt: new Date().toISOString() }
-    } catch (error) {
-      if (signal?.aborted) throw error
+    let keyRejected = false
+
+    if (Date.now() >= groundingBlockedUntil) {
+      try {
+        const result = await geminiResearch(list, { apiKey, model: chosen, signal })
+        return { ...result, researchedAt: new Date().toISOString() }
+      } catch (error) {
+        if (signal?.aborted) throw error
+        keyRejected = error?.status === 401 || error?.status === 403
+        // Search grounding has its own quota, and a key can be out of it while
+        // plain generation still works. Remember that for a while so later
+        // scans skip straight to the reference answer instead of paying for a
+        // request that is going to be refused.
+        if (!keyRejected) groundingBlockedUntil = Date.now() + GROUNDING_RETRY_MS
+      }
     }
-    try {
-      const result = await geminiKnowledge(list, { apiKey, model: chosen, signal })
-      return { ...result, researchedAt: new Date().toISOString() }
-    } catch (error) {
-      // A model without Google Search grounding, a blocked prompt or a busy
-      // service all land here: the public sources still answer the question.
-      if (signal?.aborted) throw error
+
+    if (!keyRejected) {
+      try {
+        const result = await geminiKnowledge(list, { apiKey, model: chosen, signal })
+        return { ...result, researchedAt: new Date().toISOString() }
+      } catch (error) {
+        // A model that cannot answer without the search tool, a blocked prompt
+        // or a busy service all land here: the public sources still answer.
+        if (signal?.aborted) throw error
+      }
     }
   }
 
-  const fallback = await publicResearch(list, { signal })
+  const fallback = await publicAttempt
+  if (!fallback) {
+    const error = new Error('The web sources could not be reached for this scan.')
+    error.status = 502
+    error.code = 'upstream'
+    throw error
+  }
   const matched = fallback.foods.some(
     (food) => food.match || food.ingredients.length || food.nutrients.length,
   )
