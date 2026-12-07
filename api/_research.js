@@ -33,6 +33,32 @@ const httpUrl = (value) => {
   return /^https?:\/\//i.test(url) ? url : ''
 }
 
+/**
+ * The name as the photo reading wrote it, then the same food without the way it
+ * was cooked or cut. A published record for "Grilled salmon fillet" is usually
+ * filed under "Salmon", so searching only the exact phrase finds nothing.
+ */
+function nameVariants(name) {
+  const base = cleanText(name, 60)
+  if (!base) return []
+  const variants = [base]
+  const simple = base
+    .replace(
+      /\b(grilled|griddled|roasted|baked|fried|deep-fried|pan-fried|boiled|steamed|cooked|raw|smoked|dried|fresh|homemade|seasoned|sliced|chopped|mashed|toasted|plain|mixed)\b/gi,
+      ' ',
+    )
+    .replace(/\b(fillet|filet|breast|thigh|steak|cutlet|pieces?|slices?|bowl|dish)\b/gi, ' ')
+    .replace(/[,\-–]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (simple && simple.toLowerCase() !== base.toLowerCase()) variants.push(simple)
+  const head = (simple || base).split(' ')[0]
+  if (head && head.length > 2 && !variants.some((row) => row.toLowerCase() === head.toLowerCase())) {
+    variants.push(head)
+  }
+  return variants.slice(0, 3)
+}
+
 function prompt(foods) {
   const list = foods
     .map((food, index) => `${index + 1}. "${food.name}"${food.grams ? ` — about ${food.grams} g in the photo` : ''}`)
@@ -264,7 +290,7 @@ async function geminiKnowledge(foods, { apiKey, model, signal }) {
 }
 
 async function wikiSummary(name, { signal }) {
-  const attempts = [name, `${name} (food)`, `${name} dish`]
+  const attempts = nameVariants(name).flatMap((variant) => [variant, `${variant} (food)`])
   for (const attempt of attempts) {
     const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(attempt)}?redirect=true`
     try {
@@ -312,9 +338,17 @@ async function openFoodFacts(name, { signal }) {
 }
 
 async function fetchOffProduct(name, { signal }) {
+  for (const term of nameVariants(name)) {
+    const product = await searchOffProduct(term, { signal })
+    if (product) return product
+  }
+  return null
+}
+
+async function searchOffProduct(term, { signal }) {
   const url =
     'https://world.openfoodfacts.org/api/v2/search?search_terms=' +
-    encodeURIComponent(name) +
+    encodeURIComponent(term) +
     `&fields=${OFF_FIELDS}&page_size=5&sort_by=popularity_key`
 
   const response = await fetch(url, {
@@ -327,7 +361,7 @@ async function fetchOffProduct(name, { signal }) {
   // A search for a fruit also returns foods merely flavoured with it, and those
   // products' ingredient lists would be wrong for the food itself. Only a
   // product whose name starts with the food (or contains it whole) is used.
-  const wanted = cleanText(name, 60).toLowerCase()
+  const wanted = cleanText(term, 60).toLowerCase()
   const head = wanted.split(/\s+/)[0] || ''
   const product = products.find((row) => {
     if (!row?.product_name || !row?.nutriments) return false
