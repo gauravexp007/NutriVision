@@ -4,10 +4,21 @@
  * This module runs on the server only (Vercel function + the local dev
  * middleware). The API key must never reach the browser, so the client talks to
  * /api/analyze-food and this file holds the only code that sees the key.
+ *
+ * Accuracy: the model is asked for the published composition of the food per
+ * 100 g and the portion weight, not just for the portion's totals. The portion
+ * figures shown in the app are then computed here by scaling that reference,
+ * which removes the model's own arithmetic from the numbers a person reads, and
+ * a mass/energy check rejects values that could not be true.
  */
 
-const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models'
+import { candidateText, generateContent } from './_google.js'
+
 export const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
+
+// A photo reading that takes longer than this is a failure, not a slow success:
+// the scanner would rather retry than leave the user waiting indefinitely.
+const ANALYSIS_TIMEOUT_MS = 30_000
 
 const NUMBER = { type: 'number' }
 const OPTIONAL_NUMBER = { type: 'number', nullable: true }
@@ -23,6 +34,22 @@ const NUTRIENT_ITEM = {
   required: ['name', 'amount', 'unit'],
 }
 
+// The published composition of the food itself, per 100 g. This is the part the
+// app trusts: the portion values are derived from it.
+const PER_100_G = {
+  type: 'object',
+  properties: {
+    kcal: NUMBER,
+    protein: NUMBER,
+    carbs: NUMBER,
+    fat: NUMBER,
+    fiber: OPTIONAL_NUMBER,
+    sugar: OPTIONAL_NUMBER,
+    salt: OPTIONAL_NUMBER,
+  },
+  required: ['kcal', 'protein', 'carbs', 'fat'],
+}
+
 const SCHEMA = {
   type: 'object',
   properties: {
@@ -33,6 +60,7 @@ const SCHEMA = {
         properties: {
           name: { type: 'string' },
           description: { type: 'string' },
+          reference: { type: 'string' },
           estimatedGrams: NUMBER,
           confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
           kcal: NUMBER,
@@ -44,6 +72,7 @@ const SCHEMA = {
           salt: OPTIONAL_NUMBER,
           sodium: OPTIONAL_NUMBER,
           water: OPTIONAL_NUMBER,
+          per100g: PER_100_G,
           ingredients: {
             type: 'array',
             items: {
@@ -61,12 +90,14 @@ const SCHEMA = {
         required: [
           'name',
           'description',
+          'reference',
           'estimatedGrams',
           'confidence',
           'kcal',
           'protein',
           'carbs',
           'fat',
+          'per100g',
           'ingredients',
           'vitamins',
           'minerals',
@@ -85,14 +116,14 @@ Rules:
 - Identify the food exactly. Name the specific dish or variety a person would order or shop for ("Margherita pizza", "grilled salmon fillet", "chicken biryani"), never a broad category ("pizza", "fish", "rice dish") when the photo shows more. If the packaging or the plate makes the exact product clear, use that name. Use the common English name that matches how the food appears in USDA FoodData Central composition data, so the figures below describe the same food you named.
 - List each distinct food on the plate as its own entry in "foods", most prominent first. Do not add foods that are not visible.
 - Estimate the portion weight in grams for each food from the visual cues (plate size, cutlery, the food itself). Use a realistic serving if the scale is impossible to judge.
-- Give the nutrients for THAT portion, not per 100 g:
-  kcal (kcal), protein/carbs/fat/fiber/sugar (g), salt (g), sodium (mg), water (g).
-  Look up that exact food in standard food-composition data (USDA FoodData Central) and scale those published values to the portion; do not estimate the energy from the ingredients you guessed, and do not report a per-100 g figure as if it were the portion. If a value is genuinely unknown, omit it rather than guessing zero.
+- "reference": name the published composition entry the figures come from, as specifically as you can ("USDA FDC — Chicken, broilers or fryers, breast, meat only, cooked, roasted"). It must describe the food you named, not a similar one.
+- "per100g": that entry's composition for 100 g of the food: kcal (kcal), protein/carbs/fat/fiber/sugar (g), salt (g). Use the published values for the food itself, not a rough estimate from its ingredients, and not a branded product unless the photo shows that product.
+- The portion values (kcal, protein, carbs, fat, fiber, sugar, salt, sodium in mg, water in g) are "per100g" scaled to estimatedGrams. Work out the per-100 g record first, then scale it, so the two agree.
 - "ingredients": the components that make up the dish as visible or as its standard preparation, each with the grams it contributes to the portion. Keep the grams summing roughly to estimatedGrams.
 - "vitamins" and "minerals": the notable micronutrients for the portion, with unit (mg, µg, IU) and percentDailyValue against the US FDA Daily Value for a 2,000 kcal diet. Include at least the vitamins and minerals the food is a meaningful source of.
 - "confidence": how sure you are of the identification, per food.
 - "notes": one or two sentences on anything that limits accuracy (hidden ingredients, sauces, uncertain scale). Leave it empty if nothing applies.
-- Never invent values.
+- Never invent values. If a figure is genuinely unknown, omit it rather than guessing zero.
 - Decide first whether the photo actually shows edible food. A person, an animal, a room, a document, a screenshot, a drawing, packaging, an empty plate or any other object is not food: return an empty "foods" array and explain in "notes" what the photo really shows. Never name a dish from the plate, the table, the setting or the person — only from food you can actually see.`
 
 function clampNumber(value, { min = 0, max = 1_000_000 } = {}) {
@@ -113,6 +144,7 @@ function cleanNumber(value, digits = 1, max) {
 
 function cleanList(rows, { nutrients = false } = {}) {
   if (!Array.isArray(rows)) return []
+  const seen = new Set()
   return rows
     .filter((row) => row && typeof row.name === 'string' && row.name.trim())
     .slice(0, nutrients ? 24 : 30)
@@ -128,33 +160,147 @@ function cleanList(rows, { nutrients = false } = {}) {
         percentDailyValue: cleanNumber(row.percentDailyValue, 0, 100000),
       }
     })
+    // A micronutrient repeated by the model counts once.
+    .filter((row) => {
+      const key = row.name.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    // A nutrient reported as zero or less tells the reader nothing.
+    .filter((row) => !nutrients || row.amount > 0)
+}
+
+/** The published per-100 g record, cleaned and checked for physical sense. */
+function per100Record(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const record = {
+    kcal: cleanNumber(raw.kcal, 0, 900),
+    protein: cleanNumber(raw.protein, 1, 100),
+    carbs: cleanNumber(raw.carbs, 1, 100),
+    fat: cleanNumber(raw.fat, 1, 100),
+    fiber: cleanNumber(raw.fiber, 1, 100),
+    sugar: cleanNumber(raw.sugar, 1, 100),
+    salt: cleanNumber(raw.salt, 2, 100),
+  }
+  if (record.kcal === null && record.protein === null && record.carbs === null && record.fat === null) {
+    return null
+  }
+  const value = {
+    kcal: record.kcal ?? 0,
+    protein: record.protein ?? 0,
+    carbs: record.carbs ?? 0,
+    fat: record.fat ?? 0,
+    fiber: record.fiber,
+    sugar: record.sugar,
+    salt: record.salt,
+  }
+  return physicallyPossible(value, 100)
+}
+
+/**
+ * Reject impossible figures: the macros of a food cannot weigh more than the
+ * food, and the stated energy has to agree with the macros (Atwater factors,
+ * 4/4/9 kcal per gram). A value that fails is corrected from the macros rather
+ * than dropped, because the macros are the measurement and the energy is derived.
+ */
+function physicallyPossible(values, grams) {
+  const out = { ...values }
+  const macros = ['protein', 'carbs', 'fat']
+  const macroSum = macros.reduce((total, key) => total + (Number(out[key]) || 0), 0)
+  if (grams > 0 && macroSum > grams * 1.02) {
+    const scale = grams / macroSum
+    for (const key of macros) out[key] = round((Number(out[key]) || 0) * scale, 1)
+  }
+  const atwater =
+    (Number(out.protein) || 0) * 4 + (Number(out.carbs) || 0) * 4 + (Number(out.fat) || 0) * 9
+  const kcal = Number(out.kcal) || 0
+  if (atwater > 0 && (kcal <= 0 || Math.abs(kcal - atwater) / atwater > 0.25)) {
+    // 25% keeps room for fibre, alcohol and rounding, while catching a figure
+    // that is off by a factor rather than by a few percent.
+    out.kcal = Math.round(atwater)
+  }
+  if (grams > 0 && out.water !== null && out.water !== undefined) {
+    out.water = Math.min(out.water, Math.round(grams))
+  }
+  return out
+}
+
+/** Scale the published per-100 g record to the portion that was photographed. */
+function portionFrom(per100, grams) {
+  if (!per100 || !(grams > 0)) return null
+  const factor = grams / 100
+  return {
+    kcal: Math.round(per100.kcal * factor),
+    protein: round(per100.protein * factor, 1),
+    carbs: round(per100.carbs * factor, 1),
+    fat: round(per100.fat * factor, 1),
+    fiber: per100.fiber === null ? null : round(per100.fiber * factor, 1),
+    sugar: per100.sugar === null ? null : round(per100.sugar * factor, 1),
+    salt: per100.salt === null ? null : round(per100.salt * factor, 2),
+  }
 }
 
 /** Keep only the fields the interface renders, with sane numbers. */
 function normalise(raw) {
   const foods = Array.isArray(raw?.foods) ? raw.foods : []
+  const seen = new Set()
   return {
     foods: foods
       .filter((food) => food && typeof food.name === 'string' && food.name.trim())
+      .map((food) => {
+        const name = food.name.trim().slice(0, 120)
+        // The same dish reported twice would double every total.
+        const key = name.toLowerCase()
+        return { food, name, key }
+      })
+      .filter(({ key }) => {
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
       .slice(0, 8)
-      .map((food) => ({
-        name: food.name.trim().slice(0, 120),
-        description: typeof food.description === 'string' ? food.description.trim().slice(0, 300) : '',
-        estimatedGrams: cleanNumber(food.estimatedGrams, 0, 20000) || 0,
-        confidence: ['high', 'medium', 'low'].includes(food.confidence) ? food.confidence : 'medium',
-        kcal: cleanNumber(food.kcal, 0, 20000) || 0,
-        protein: cleanNumber(food.protein, 1, 2000) || 0,
-        carbs: cleanNumber(food.carbs, 1, 2000) || 0,
-        fat: cleanNumber(food.fat, 1, 2000) || 0,
-        fiber: cleanNumber(food.fiber, 1, 500),
-        sugar: cleanNumber(food.sugar, 1, 1000),
-        salt: cleanNumber(food.salt, 2, 500),
-        sodium: cleanNumber(food.sodium, 0, 100000),
-        water: cleanNumber(food.water, 1, 20000),
-        ingredients: cleanList(food.ingredients),
-        vitamins: cleanList(food.vitamins, { nutrients: true }),
-        minerals: cleanList(food.minerals, { nutrients: true }),
-      })),
+      .map(({ food, name }) => {
+        const grams = cleanNumber(food.estimatedGrams, 0, 20000) || 0
+        const per100g = per100Record(food.per100g)
+        const portion = portionFrom(per100g, grams)
+
+        // Anything the reference does not carry (sodium, water) comes from the
+        // model's own reading of the portion.
+        const values = {
+          kcal: portion ? portion.kcal : cleanNumber(food.kcal, 0, 20000) || 0,
+          protein: portion ? portion.protein : cleanNumber(food.protein, 1, 2000) || 0,
+          carbs: portion ? portion.carbs : cleanNumber(food.carbs, 1, 2000) || 0,
+          fat: portion ? portion.fat : cleanNumber(food.fat, 1, 2000) || 0,
+          fiber: portion?.fiber ?? cleanNumber(food.fiber, 1, 500),
+          sugar: portion?.sugar ?? cleanNumber(food.sugar, 1, 1000),
+          salt: portion?.salt ?? cleanNumber(food.salt, 2, 500),
+          sodium: cleanNumber(food.sodium, 0, 100000),
+          water: cleanNumber(food.water, 1, 20000),
+        }
+        const checked = physicallyPossible(values, grams)
+
+        return {
+          name,
+          description: typeof food.description === 'string' ? food.description.trim().slice(0, 300) : '',
+          reference: typeof food.reference === 'string' ? food.reference.trim().slice(0, 200) : '',
+          estimatedGrams: grams,
+          confidence: ['high', 'medium', 'low'].includes(food.confidence) ? food.confidence : 'medium',
+          kcal: checked.kcal,
+          protein: checked.protein,
+          carbs: checked.carbs,
+          fat: checked.fat,
+          fiber: checked.fiber,
+          sugar: checked.sugar,
+          salt: checked.salt,
+          sodium: checked.sodium,
+          water: checked.water,
+          per100g,
+          ingredients: cleanList(food.ingredients),
+          vitamins: cleanList(food.vitamins, { nutrients: true }),
+          minerals: cleanList(food.minerals, { nutrients: true }),
+        }
+      }),
     notes: typeof raw?.notes === 'string' ? raw.notes.trim().slice(0, 600) : '',
   }
 }
@@ -189,11 +335,12 @@ export async function analyseFoodPhoto(dataUrl, { apiKey, model = DEFAULT_MODEL,
     throw error
   }
 
-  const response = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent?key=${apiKey}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+  const { response, text: bodyText, payload } = await generateContent({
+    apiKey,
+    model,
     signal,
-    body: JSON.stringify({
+    timeoutMs: ANALYSIS_TIMEOUT_MS,
+    body: {
       contents: [
         {
           role: 'user',
@@ -205,14 +352,13 @@ export async function analyseFoodPhoto(dataUrl, { apiKey, model = DEFAULT_MODEL,
         responseMimeType: 'application/json',
         responseSchema: SCHEMA,
       },
-    }),
+    },
   })
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '')
     let message = `The food analysis service returned ${response.status}.`
     try {
-      const parsed = JSON.parse(detail)
+      const parsed = JSON.parse(bodyText)
       if (parsed?.error?.message) message = parsed.error.message
     } catch {
       // Non-JSON error body; keep the generic message.
@@ -231,9 +377,7 @@ export async function analyseFoodPhoto(dataUrl, { apiKey, model = DEFAULT_MODEL,
     throw error
   }
 
-  const payload = await response.json()
-  const candidate = payload?.candidates?.[0]
-  const text = candidate?.content?.parts?.map((part) => part.text || '').join('') || ''
+  const text = candidateText(payload)
   if (!text) {
     const blocked = payload?.promptFeedback?.blockReason
     const error = new Error(
