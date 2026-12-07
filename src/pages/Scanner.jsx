@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import DetectionOverlay from '../components/DetectionOverlay.jsx'
 import FoodAnalysisPanel from '../components/FoodAnalysisPanel.jsx'
+import ProcessingSteps from '../components/ProcessingSteps.jsx'
 import FoodSearchDialog from '../components/FoodSearchDialog.jsx'
 import FoodSamples from '../components/FoodSamples.jsx'
 import {
@@ -39,6 +40,7 @@ import {
 } from '../lib/detection.js'
 import { itemsFromAnalysis } from '../lib/analysisItems.js'
 import { analyzeFoodPhoto } from '../lib/foodAnalysis.js'
+import { mergeResearch, researchFoods } from '../lib/foodResearch.js'
 import { foodModelInfo } from '../lib/foodClassifier.js'
 import { ingredientsForItems, withIngredients } from '../lib/ingredients.js'
 import { categoryLabel, screenPhoto } from '../lib/moderation.js'
@@ -147,6 +149,10 @@ export default function Scanner() {
   const [analysis, setAnalysis] = useState(null)
   const [analysisState, setAnalysisState] = useState('idle') // idle | running | ready | empty | error
   const [analysisError, setAnalysisError] = useState('')
+  // The second stage: what the web says this food is made of and contains, and
+  // how it was merged into the photo reading.
+  const [researchState, setResearchState] = useState('idle') // idle | running | ready | error
+  const [researchError, setResearchError] = useState('')
 
   const useOz = profile?.units === 'oz'
   const presets = useOz ? OZ_PRESETS : GRAM_PRESETS
@@ -178,6 +184,8 @@ export default function Scanner() {
       setAnalysis(null)
       setAnalysisState('idle')
       setAnalysisError('')
+      setResearchState('idle')
+      setResearchError('')
       frameRef.current = null
       setPendingScan(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -311,6 +319,8 @@ export default function Scanner() {
     setAnalysis(null)
     setAnalysisState('idle')
     setAnalysisError('')
+    setResearchState('idle')
+    setResearchError('')
     frameRef.current = null
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -384,6 +394,8 @@ export default function Scanner() {
     setAnalysis(null)
     setAnalysisError('')
     setAnalysisState('running')
+    setResearchState('idle')
+    setResearchError('')
 
     // The on-device models and the server-side photo analysis run at the same
     // time: the local pass names the dish and draws its box, the analysis reads
@@ -393,9 +405,12 @@ export default function Scanner() {
       detectFood(frameRef.current),
     ])
 
-    if (ai.status === 'fulfilled') {
-      setAnalysis(ai.value)
-      setAnalysisState(ai.value.foods.length ? 'ready' : 'empty')
+    const reading = ai.status === 'fulfilled' ? ai.value : null
+    const analysisFoundFood = Boolean(reading?.foods?.length)
+
+    if (reading) {
+      setAnalysis(reading)
+      setAnalysisState(analysisFoundFood ? 'ready' : 'empty')
     } else {
       setAnalysisState('error')
       setAnalysisError(ai.reason?.message || 'The detailed photo analysis could not be completed.')
@@ -404,10 +419,10 @@ export default function Scanner() {
     try {
       if (local.status === 'rejected') throw local.reason
       const { detections: found, recognition: guess } = local.value
-      const analysisFoundFood = ai.status === 'fulfilled' && ai.value.foods.length > 0
       // Nothing edible was found anywhere: reject the photo instead of letting it
       // flow on to a nutrition page built from no evidence.
       if (!found.some((det) => det.supported && det.foodId) && !analysisFoundFood) {
+        setDetecting(false)
         rejectPhoto({
           kind: 'no-food',
           closest: guess?.name || null,
@@ -425,6 +440,22 @@ export default function Scanner() {
       )
     } finally {
       setDetecting(false)
+    }
+
+    // Second stage: look the identified foods up on the web, then merge that
+    // record with the photo reading. A failed lookup never discards the reading.
+    if (!analysisFoundFood) return
+    setResearchState('running')
+    try {
+      const research = await researchFoods(
+        reading.foods.map((food) => ({ name: food.name, grams: food.estimatedGrams })),
+      )
+      setAnalysis(mergeResearch(reading, research))
+      setResearchState('ready')
+    } catch (err) {
+      if (err?.name === 'AbortError') return
+      setResearchState('error')
+      setResearchError(err?.message || 'The web check could not be completed.')
     }
   }
 
@@ -510,6 +541,56 @@ export default function Scanner() {
   }
 
   const supportedCount = detections.filter((d) => d.supported).length
+
+  // The pipeline as it actually stands, not a timed animation: each stage
+  // reports the state of the work it is responsible for.
+  const scanSteps = [
+    {
+      key: 'plate',
+      label: 'Recognising the food on the plate',
+      detail: 'on-device model',
+      state: detecting
+        ? 'running'
+        : detections.length || analysis?.foods?.length
+          ? 'done'
+          : 'waiting',
+    },
+    {
+      key: 'reading',
+      label: 'Reading portion, ingredients and nutrients',
+      detail: 'photo analysis',
+      state:
+        analysisState === 'running'
+          ? 'running'
+          : analysisState === 'ready'
+            ? 'done'
+            : analysisState === 'empty'
+              ? 'skipped'
+              : analysisState === 'error'
+                ? 'failed'
+                : 'waiting',
+    },
+    {
+      key: 'web',
+      label: 'Matching the food on the web',
+      detail: 'published food records',
+      state:
+        researchState === 'running'
+          ? 'running'
+          : researchState === 'ready'
+            ? 'done'
+            : researchState === 'error'
+              ? 'failed'
+              : 'waiting',
+    },
+    {
+      key: 'combine',
+      label: 'Combining both into one result',
+      state:
+        researchState === 'ready' ? 'done' : researchState === 'error' ? 'skipped' : 'waiting',
+    },
+  ]
+  const scanRunning = detecting || analysisState === 'running' || researchState === 'running'
 
   // Ingredient composition of the recognised dishes, scaled to the weight typed
   // for the plate (or to the heuristic estimates when no weight was given).
@@ -1039,12 +1120,14 @@ export default function Scanner() {
         </div>
       </div>
 
-      {analysisState === 'running' ? (
+      {scanRunning ? (
         <Card className="p-4 sm:p-5">
-          <div className="flex items-center gap-2 text-[12.5px] font-semibold text-moss">
-            <Loader2 size={14} className="animate-spin" /> Reading the photo for ingredients, salt, water
-            and micronutrients…
-          </div>
+          <ProcessingSteps
+            title="Working through this photo"
+            subtitle="The plate is read here, its published record is looked up on the web, and the two are combined into the figures below."
+            steps={scanSteps}
+            className="border-0 bg-transparent px-0 py-0"
+          />
           <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-10 w-full" />
@@ -1054,6 +1137,16 @@ export default function Scanner() {
       ) : null}
 
       {analysisState === 'ready' ? <FoodAnalysisPanel analysis={analysis} /> : null}
+
+      {researchState === 'error' ? (
+        <Card className="border-[#E6D6AE] bg-[#FBF6E7] p-4">
+          <p className="text-[12.5px] font-bold text-[#7E5F1C]">The web check is unavailable</p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-[#7E5F1C]">
+            {researchError} The photo reading above is unaffected — retry with “Detect again” to check
+            the web again.
+          </p>
+        </Card>
+      ) : null}
 
       {analysisState === 'empty' ? (
         <Card className="border-[#E6D6AE] bg-[#FBF6E7] p-4">
