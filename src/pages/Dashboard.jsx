@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import MealCard from '../components/MealCard.jsx'
 import NutrientAnalysis from '../components/NutrientAnalysis.jsx'
+import WebResearchCard from '../components/WebResearchCard.jsx'
 import { MacroBar, TargetBars } from '../components/NutritionPanel.jsx'
 import { Badge, Button, Card, Disclaimer, EmptyState, Ring, SectionHeading } from '../components/ui.jsx'
 import { formatFullDate } from '../lib/utils.js'
@@ -30,6 +31,9 @@ export default function Dashboard() {
   const remaining = Math.max(0, Math.round(targets.kcal - todayTotals.kcal))
   const over = todayTotals.kcal > targets.kcal
   const recent = meals.slice(0, 4)
+  // The latest scan that was checked against the web, so its published record
+  // shows here on the dashboard rather than only on the results page.
+  const researchedMeal = meals.find((meal) => meal.research?.foods?.length) || null
 
   return (
     <div className="space-y-5">
@@ -162,6 +166,10 @@ export default function Dashboard() {
           <MacroBar totals={todayTotals} className="mt-4" />
         </Card>
       </div>
+
+      {researchedMeal ? (
+        <WebResearchCard research={researchedMeal.research} mealName={researchedMeal.name} />
+      ) : null}
 
       <NutrientAnalysis />
 
