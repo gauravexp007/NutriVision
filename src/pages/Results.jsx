@@ -23,6 +23,7 @@ import { MEAL_TYPES } from '../components/MealCard.jsx'
 import { macroDistribution, sumNutrition } from '../lib/nutrition.js'
 import { INGREDIENT_SOURCE_NOTE } from '../data/dishIngredients.js'
 import { allergensFor, allergensForItems, ingredientsFor, withIngredients } from '../lib/ingredients.js'
+import { researchForMeal } from '../lib/foodResearch.js'
 import { cx, mealTypeForNow, uid } from '../lib/utils.js'
 import { useApp } from '../store/AppContext.jsx'
 
@@ -132,6 +133,9 @@ export default function Results() {
       imageDataUrl: pendingScan.imageDataUrl || null,
       source: pendingScan.source,
       model: pendingScan.model,
+      // The web record the photo reading was checked against, kept small so the
+      // dashboard can show it with the meal it belongs to.
+      research: researchForMeal(pendingScan.analysis),
     })
     setSaved(true)
     setPendingScan(null)
