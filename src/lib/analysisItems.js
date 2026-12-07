@@ -8,9 +8,9 @@ import { round, uid } from './utils.js'
  * composition from standard food-composition data for that exact food, so its
  * answer is the most accurate thing the scanner has about *this* plate. The
  * local models only locate food and provide a coarse class name, so when the
- * analysis describes the dish its figures win: the per-100 g record here is
- * derived from the analysis' own portion numbers, which means the meal totals
- * are the analysed values, never a generic table swapped in.
+ * analysis describes the dish its figures win: the per-100 g record here is the
+ * published composition the food was read from, which means the meal totals are
+ * that reference scaled to the portion, never a generic table swapped in.
  */
 
 const num = (value) => {
@@ -18,8 +18,26 @@ const num = (value) => {
   return Number.isFinite(n) ? n : 0
 }
 
-/** per-100 g record derived from the analysed portion, or null when no weight. */
+/**
+ * per-100 g record for the meal item.
+ *
+ * The server sends the published composition it read the food from, so the
+ * meal's own totals are that reference scaled to the portion — the same record
+ * a nutrition label describes. Older payloads without it fall back to the
+ * portion figures scaled back up, and a weight-less reading has none.
+ */
 function per100From(food) {
+  const reference = food?.per100g
+  if (reference && Number.isFinite(Number(reference.kcal))) {
+    return {
+      kcal: Math.round(num(reference.kcal)),
+      protein: round(num(reference.protein), 1),
+      carbs: round(num(reference.carbs), 1),
+      fat: round(num(reference.fat), 1),
+      fiber: round(num(reference.fiber), 1),
+      sugar: round(num(reference.sugar), 1),
+    }
+  }
   const grams = num(food?.estimatedGrams)
   if (!(grams > 0)) return null
   const factor = 100 / grams
@@ -45,7 +63,8 @@ export function itemsFromAnalysis(analysis) {
       const per100 = per100From(food)
       // A weight-less reading still counts, but without grams there is nothing
       // to scale, so the portion falls back to a plain 100 g record.
-      const grams = per100 ? Math.max(1, Math.round(num(food.estimatedGrams))) : 100
+      const weighed = Math.round(num(food.estimatedGrams))
+      const grams = weighed > 0 ? Math.max(1, weighed) : 100
       const record = per100 || {
         kcal: Math.round(num(food.kcal)),
         protein: round(num(food.protein), 1),
