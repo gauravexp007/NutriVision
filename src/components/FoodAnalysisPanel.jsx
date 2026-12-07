@@ -1,4 +1,4 @@
-import { Sparkles, FlaskConical } from 'lucide-react'
+import { Sparkles, FlaskConical, Globe, ExternalLink } from 'lucide-react'
 import { Badge, Card } from './ui.jsx'
 
 /**
@@ -83,6 +83,11 @@ export default function FoodAnalysisPanel({ analysis, className = '' }) {
           <p className="mt-1 max-w-xl text-[11.5px] leading-relaxed text-muted">
             Read from this photo by {analysis.model || 'the vision model'}: ingredients, macros, salt, water,
             vitamins and minerals for the portion it estimated.
+            {analysis.web?.status === 'ready'
+              ? ` Cross-checked against ${analysis.web.sources?.length || 0} web source${
+                  analysis.web.sources?.length === 1 ? '' : 's'
+                }${analysis.web.provider ? ` (${analysis.web.provider})` : ''}.`
+              : ''}
           </p>
         </div>
         <Badge tone="lime">
@@ -152,6 +157,88 @@ export default function FoodAnalysisPanel({ analysis, className = '' }) {
                       </span>
                     ))}
                   </div>
+                </div>
+              ) : null}
+
+              {food.web && (food.web.match || food.web.ingredients?.length || food.web.nutrients?.length) ? (
+                <div className="mt-2.5 rounded-xl border border-giltSoft/70 bg-parchment px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="outline">
+                      <Globe size={11} /> Web record
+                      {food.web.provider ? ` · ${food.web.provider}` : ''}
+                    </Badge>
+                    {food.web.match?.url ? (
+                      <a
+                        href={food.web.match.url}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="inline-flex items-center gap-1 text-[12.5px] font-bold text-forest underline decoration-forest/30 underline-offset-2 hover:decoration-forest"
+                      >
+                        {food.web.match.title} <ExternalLink size={11} />
+                      </a>
+                    ) : food.web.match?.title ? (
+                      <span className="text-[12.5px] font-bold text-ink">{food.web.match.title}</span>
+                    ) : null}
+                  </div>
+
+                  {food.web.match?.summary ? (
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-muted">{food.web.match.summary}</p>
+                  ) : null}
+
+                  {food.web.ingredients?.length ? (
+                    <div className="mt-2">
+                      <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">
+                        Also listed on the web
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {food.web.ingredients.map((name) => (
+                          <span key={name} className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-semibold text-ink">
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {food.web.nutrients?.length ? (
+                    <div className="mt-2">
+                      <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-gilt">
+                        Web figures · per 100 g
+                      </p>
+                      <div className="mt-1.5 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                        {food.web.nutrients.map((row) => (
+                          <div key={row.name} className="flex items-baseline gap-2 text-[11.5px] leading-snug">
+                            <span className="min-w-0 flex-1 truncate text-ink">{row.name}</span>
+                            <span className="shrink-0 font-semibold tabular-nums text-ink">
+                              {fmt(row.amount, row.amount < 10 ? 2 : 0)} {row.unit}
+                            </span>
+                            {row.percentDailyValue !== null && row.percentDailyValue !== undefined ? (
+                              <span className="w-9 shrink-0 text-right text-[10.5px] tabular-nums text-muted">
+                                {row.percentDailyValue}%
+                              </span>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {food.web.sources?.length ? (
+                    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                      <span className="font-bold uppercase tracking-[0.14em] text-gilt">Pages read</span>
+                      {food.web.sources.map((source) => (
+                        <a
+                          key={source.url}
+                          href={source.url}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="underline decoration-line underline-offset-2 hover:text-forest hover:decoration-forest/40"
+                        >
+                          {source.title}
+                        </a>
+                      ))}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 
