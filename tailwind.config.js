@@ -20,9 +20,12 @@ export default {
         noir: '#101713',
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
-        display: ['Manrope', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
-        luxe: ['"Cormorant Garamond"', 'Georgia', '"Times New Roman"', 'serif'],
+        // UI and body copy: a refined grotesk with a little more character than
+        // the system stack, so small labels and numbers still read cleanly.
+        sans: ['"Instrument Sans"', '"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+        // Display and numerals: a high-contrast editorial serif.
+        display: ['Fraunces', '"Cormorant Garamond"', 'Georgia', 'serif'],
+        luxe: ['Fraunces', '"Cormorant Garamond"', 'Georgia', '"Times New Roman"', 'serif'],
       },
       boxShadow: {
         card: '0 1px 2px rgba(30, 36, 33, 0.04), 0 8px 24px -16px rgba(30, 36, 33, 0.18)',
