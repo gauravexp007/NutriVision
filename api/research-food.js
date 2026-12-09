@@ -1,12 +1,13 @@
-import { researchFoods } from './_research.js'
+import { researchWithReference } from './_researchRoute.js'
 
 /**
  * POST /api/research-food  { foods: [{ name, grams }] }
  *
  * The second stage of a scan: the photo analysis names the foods, this looks
- * them up on the web for their published record, ingredients and nutrients.
- * Runs on Vercel as a Node function and, in development, through the Vite
- * middleware in vite.config.js, so the Gemini key never reaches the browser.
+ * them up for their published record, ingredients and nutrients. A food in the
+ * app's reference table is answered from that table at once; anything else goes
+ * to the web. Runs on Vercel as a Node function and, in development, through the
+ * Vite middleware in vite.config.js, so the Gemini key never reaches the browser.
  */
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -26,7 +27,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const research = await researchFoods(foods, {
+    const research = await researchWithReference(foods, {
       apiKey: process.env.GEMINI_API_KEY,
       model: process.env.GEMINI_RESEARCH_MODEL || process.env.GEMINI_MODEL || undefined,
     })
