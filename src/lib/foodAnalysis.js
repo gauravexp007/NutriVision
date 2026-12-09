@@ -3,9 +3,19 @@
  *
  * The Gemini key never reaches the browser: this posts the captured frame to
  * /api/analyze-food, which runs on the server with the key in its environment.
+ *
+ * Speed: the frame is shrunk to 512 px and re-encoded before it is sent. The
+ * upload drops to about a fifth of its size and the vision model reads fewer
+ * pixels, while the dish, its garnish and the edge of the plate stay visible.
+ * A photo already read is answered from a small cache, so "Detect again" on the
+ * same frame does not pay for the upload and the model pass twice.
  */
 
 const ENDPOINT = '/api/analyze-food'
+
+/** Longest edge of the copy sent for the detailed reading. */
+export const UPLOAD_SIDE = 512
+const UPLOAD_QUALITY = 0.62
 
 export class FoodAnalysisError extends Error {
   constructor(message, { status = 0, code = 'unknown' } = {}) {
@@ -29,6 +39,53 @@ const MESSAGES = {
 }
 
 let pending = null
+
+// The last few readings, keyed by the image that was sent.
+const READINGS = new Map()
+const MAX_READINGS = 4
+
+const cacheKey = (dataUrl) => {
+  const text = String(dataUrl || '')
+  return `${text.length}:${text.slice(-64)}`
+}
+
+/**
+ * A smaller JPEG of the same frame, as a data URL.
+ *
+ * A canvas that cannot be created, an image that will not decode or a browser
+ * without the API all fall back to the original frame: a slower scan is much
+ * better than no scan.
+ */
+export function shrinkForUpload(imageDataUrl) {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || !imageDataUrl) {
+      resolve(imageDataUrl)
+      return
+    }
+    const image = new Image()
+    image.onload = () => {
+      try {
+        const width = image.naturalWidth || image.width
+        const height = image.naturalHeight || image.height
+        const scale = Math.min(1, UPLOAD_SIDE / Math.max(width, height))
+        if (scale === 1 && imageDataUrl.length < 90_000) {
+          resolve(imageDataUrl)
+          return
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(width * scale))
+        canvas.height = Math.max(1, Math.round(height * scale))
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+        const smaller = canvas.toDataURL('image/jpeg', UPLOAD_QUALITY)
+        resolve(smaller && smaller.length < imageDataUrl.length ? smaller : imageDataUrl)
+      } catch {
+        resolve(imageDataUrl)
+      }
+    }
+    image.onerror = () => resolve(imageDataUrl)
+    image.src = imageDataUrl
+  })
+}
 
 /**
  * The analysis the scanner started for the current photo, or null.
@@ -55,12 +112,20 @@ export function analyzeFoodPhoto(imageDataUrl, { signal } = {}) {
 async function runAnalysis(imageDataUrl, { signal } = {}) {
   if (!imageDataUrl) throw new FoodAnalysisError('There is no photo to analyse.')
 
+  const key = cacheKey(imageDataUrl)
+  const cached = READINGS.get(key)
+  if (cached) return cached
+
+  const startedAt = Date.now()
+  const upload = await shrinkForUpload(imageDataUrl)
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+
   let response
   try {
     response = await fetch(ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: imageDataUrl }),
+      body: JSON.stringify({ image: upload }),
       signal,
     })
   } catch (error) {
@@ -84,5 +149,9 @@ async function runAnalysis(imageDataUrl, { signal } = {}) {
   if (!payload || !Array.isArray(payload.foods)) {
     throw new FoodAnalysisError(MESSAGES.unreadable, { code: 'unreadable' })
   }
-  return payload
+
+  const reading = { ...payload, elapsedMs: Date.now() - startedAt }
+  READINGS.set(key, reading)
+  if (READINGS.size > MAX_READINGS) READINGS.delete(READINGS.keys().next().value)
+  return reading
 }
