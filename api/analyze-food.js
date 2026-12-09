@@ -28,7 +28,9 @@ export default async function handler(req, res) {
   try {
     const analysis = await analyseFoodPhoto(image, {
       apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.GEMINI_MODEL || undefined,
+      // The photo read has its own setting: the model that reads a plate best
+      // and fastest is not always the one the web research uses.
+      model: process.env.GEMINI_VISION_MODEL || undefined,
     })
     res.setHeader('Cache-Control', 'no-store')
     res.status(200).json(analysis)
