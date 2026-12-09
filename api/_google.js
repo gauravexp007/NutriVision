@@ -45,14 +45,24 @@ export async function generateContent({
   const base = body?.generationConfig || {}
 
   const post = async (generationConfig) => {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: timeoutSignal(signal, timeoutMs),
-      body: JSON.stringify({ ...body, generationConfig }),
-    })
-    const text = await response.text().catch(() => '')
-    return { response, text, payload: parseJson(text) }
+    const send = async () => {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: timeoutSignal(signal, timeoutMs),
+        body: JSON.stringify({ ...body, generationConfig }),
+      })
+      const text = await response.text().catch(() => '')
+      return { response, text, payload: parseJson(text) }
+    }
+    const first = await send()
+    // 500 and 503 mean the service is briefly busy, not that the request is
+    // wrong. One immediate retry usually lands on a working instance, which is
+    // better than handing the scanner a failure it would have to redo.
+    if (first.response.status !== 500 && first.response.status !== 503) return first
+    if (signal?.aborted) return first
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    return send()
   }
 
   if (!thinking) return post(base)
