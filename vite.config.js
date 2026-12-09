@@ -14,9 +14,9 @@ import { researchFoods } from './api/_research.js'
 function foodAnalysisApi(mode) {
   const env = loadEnv(mode, process.cwd(), '')
   const apiKey = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY
-  const model = process.env.GEMINI_MODEL || env.GEMINI_MODEL || undefined
+  const model = process.env.GEMINI_VISION_MODEL || env.GEMINI_VISION_MODEL || undefined
   const researchModel =
-    process.env.GEMINI_RESEARCH_MODEL || env.GEMINI_RESEARCH_MODEL || model || undefined
+    process.env.GEMINI_RESEARCH_MODEL || env.GEMINI_RESEARCH_MODEL || env.GEMINI_MODEL || model || undefined
 
   return {
     name: 'nutrivision-food-analysis-api',
