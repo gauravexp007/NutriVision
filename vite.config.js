@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { analyseFoodPhoto } from './api/_gemini.js'
-import { researchFoods } from './api/_research.js'
+import { researchWithReference } from './api/_researchRoute.js'
 
 /**
  * Serve /api/analyze-food during `vite dev`.
@@ -15,13 +15,19 @@ function foodAnalysisApi(mode) {
   const env = loadEnv(mode, process.cwd(), '')
   const apiKey = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY
   const model = process.env.GEMINI_VISION_MODEL || env.GEMINI_VISION_MODEL || undefined
+  // The web research stage keeps its own model, and falls back to the general
+  // GEMINI_MODEL rather than to the (faster, smaller) vision model.
   const researchModel =
-    process.env.GEMINI_RESEARCH_MODEL || env.GEMINI_RESEARCH_MODEL || env.GEMINI_MODEL || model || undefined
+    process.env.GEMINI_RESEARCH_MODEL ||
+    env.GEMINI_RESEARCH_MODEL ||
+    process.env.GEMINI_MODEL ||
+    env.GEMINI_MODEL ||
+    undefined
 
   return {
     name: 'nutrivision-food-analysis-api',
     configureServer(server) {
-      // The second stage: look the identified foods up on the web.
+      // The second stage: look the identified foods up.
       server.middlewares.use('/api/research-food', async (req, res) => {
         const send = (status, payload) => {
           res.statusCode = status
@@ -49,7 +55,7 @@ function foodAnalysisApi(mode) {
             send(400, { error: 'Send the identified foods as [{ name, grams }] in "foods".', code: 'no_foods' })
             return
           }
-          const research = await researchFoods(foods, { apiKey, model: researchModel })
+          const research = await researchWithReference(foods, { apiKey, model: researchModel })
           send(200, research)
         } catch (error) {
           const status = error?.status >= 400 && error.status < 600 ? error.status : 500
