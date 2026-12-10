@@ -58,7 +58,7 @@ export default function Dashboard() {
             </Button>
           </Link>
           <Link to="/scan">
-            <Button size="md">
+            <Button size="md" magnetic>
               <Camera size={16} /> Scan a meal
             </Button>
           </Link>
