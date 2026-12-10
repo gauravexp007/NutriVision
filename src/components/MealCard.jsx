@@ -60,7 +60,7 @@ export default function MealCard({ meal, onClick, action, compact = false }) {
     return (
       <button
         onClick={onClick}
-        className="w-full rounded-xl px-1 text-left transition hover:bg-sand/50 focus-ring"
+        className="fx-row w-full rounded-xl px-1 text-left focus-ring"
       >
         {content}
       </button>
@@ -69,7 +69,7 @@ export default function MealCard({ meal, onClick, action, compact = false }) {
 
   if (action) {
     return (
-      <div className="flex items-center gap-2 rounded-xl px-1 transition hover:bg-sand/40">
+      <div className="fx-row flex items-center gap-2 rounded-xl px-1">
         <Link to={action} className="min-w-0 flex-1">
           {content}
         </Link>
