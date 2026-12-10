@@ -1,0 +1,63 @@
+/* ---------------------------------------------------------------------------
+   Interaction effects
+
+   Adopted from the ui-ux-pro-max motion catalogue:
+   1. hover micro-interaction for card-like targets: 4px rise plus a shadow,
+      220ms power2-style easing, never a layout change;
+   2. list rows: background wash plus a 2px nudge, 160ms, so a row reads as
+      held without the whole list shifting;
+   3. press feedback: a 1px sink while the pointer is down.
+
+   Only transform, shadow and colour animate, so every effect stays on the
+   compositor. Nothing runs on a coarse pointer (touch) or under reduced motion.
+   ------------------------------------------------------------------------- */
+
+.fx-lift {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.fx-rise {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.fx-row {
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.fx-press:active {
+  transform: translateY(1px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fx-lift:hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 2px 4px rgba(30, 36, 33, 0.05),
+      0 18px 40px -24px rgba(30, 36, 33, 0.3);
+  }
+  .fx-rise:hover {
+    transform: translateY(-2px);
+  }
+  .fx-row:hover {
+    background-color: rgba(242, 238, 227, 0.6);
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-lift:hover,
+  .fx-rise:hover,
+  .fx-row:hover,
+  .fx-press:active {
+    transform: none;
+  }
+}
