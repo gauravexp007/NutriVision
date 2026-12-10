@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useLenis } from 'lenis/react'
 import { Info, X } from 'lucide-react'
 import { cx } from '../lib/utils.js'
+import { useMagnetic } from '../lib/effects.js'
 
 export function Card({ className, children, ...rest }) {
   return (
@@ -72,7 +73,7 @@ const SIZES = {
 
 export function buttonStyles(variant = 'primary', size = 'md', className) {
   return cx(
-    'inline-flex items-center justify-center font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 focus-ring',
+    'inline-flex items-center justify-center font-semibold fx-press transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-out disabled:cursor-not-allowed disabled:opacity-45 focus-ring',
     VARIANTS[variant],
     SIZES[size],
     className,
@@ -92,9 +93,18 @@ export function LiftLabel({ children, className }) {
   )
 }
 
-export function Button({ variant = 'primary', size = 'md', className, children, ...rest }) {
+/**
+ * `magnetic` lets the button lean toward the pointer. Use it on the primary
+ * action of a screen only — the effect reads as noise on several controls.
+ */
+export function Button({ variant = 'primary', size = 'md', className, children, magnetic = false, ...rest }) {
+  const magnetRef = useMagnetic()
   return (
-    <button className={buttonStyles(variant, size, className)} {...rest}>
+    <button
+      ref={magnetic ? magnetRef : undefined}
+      className={buttonStyles(variant, size, className)}
+      {...rest}
+    >
       {children}
     </button>
   )
